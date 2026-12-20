@@ -421,7 +421,8 @@ class Base:
             (select cast(id as text) from lieux where id=f.lieu_id) lieu_id, vl.nom_complet lieu, coalesce(f.lieu_precision,'') adresse,
             coalesce(m.libelle, f.description, '') detail, coalesce(f.age,'') age,
             coalesce((select group_concat(s.titre, ' ; ') from faits_sources fs join sources s on s.id=fs.source_id
-                      where fs.fait_id=f.id),'') source
+                      where fs.fait_id=f.id),'') source,
+            coalesce((select group_concat(fs.acte_id) from faits_sources fs where fs.fait_id=f.id and fs.acte_id is not null),'') actes
             from faits f join types_faits t on t.id=f.type_fait_id
             left join dates d on d.id=f.date_id left join types_calendrier c on c.id=d.type_calendrier_id
             left join v_lieux vl on vl.id=f.lieu_id left join metiers m on m.id=f.metier_id {w} order by f.id""", a)

@@ -768,6 +768,11 @@ def _lieu(f):
     return s
 
 
+def _acte(f):
+    """« 📜 acte transcrit » quand la transcription de l'acte est rattachée à cet événement."""
+    return "   📜 acte transcrit" if f and f.get("actes") else ""
+
+
 def fiche(m, pid, extra_sections=()):
     """Retourne une liste de (style, texte). styles : titre, sous, ok, manque, indice, info, normal"""
     p = m.P[pid]
@@ -790,7 +795,7 @@ def fiche(m, pid, extra_sections=()):
     n = m.premier(pid, "Naissance")
     bap = m.premier(pid, "Baptême")
     if n and (n["date"] or n["lieu"]):
-        L.append(("ok", f"NAISSANCE : {fdate(n['date']) or 'date inconnue'}{_lieu(n)}{_det(n)}"))
+        L.append(("ok", f"NAISSANCE : {fdate(n['date']) or 'date inconnue'}{_lieu(n)}{_det(n)}" + _acte(n)))
         for v in m.autres_versions(pid, n, "Naissance"):
             L.append(("indice", f"      autre version : {fdate(v['date']) or '?'}{_lieu(v)}" + (f"   [{v['source']}]" if v.get("source") else "")))
         if not n["date"]:
@@ -800,7 +805,7 @@ def fiche(m, pid, extra_sections=()):
         if not n["lieu"]:
             inconnu.append("lieu de naissance")
     elif bap:
-        L.append(("ok", f"NAISSANCE : inconnue – baptême le {fdate(bap['date']) or '?'}{_lieu(bap)}"))
+        L.append(("ok", f"NAISSANCE : inconnue – baptême le {fdate(bap['date']) or '?'}{_lieu(bap)}" + _acte(bap)))
         inconnu.append("date de naissance (on a seulement le baptême)")
     else:
         ind = []
@@ -826,7 +831,7 @@ def fiche(m, pid, extra_sections=()):
         if mf and (mf[0]["date"] or mf[0]["lieu"]):
             f = mf[0]
             L.append(("ok", f"MARIAGE avec {who} : {fdate(f['date']) or 'date inconnue'}{_lieu(f)}"
-                      + (f"  – {f['detail']}" if f.get("detail") else "") + _det(f)))
+                      + (f"  – {f['detail']}" if f.get("detail") else "") + _det(f) + _acte(f)))
             if not f["date"]:
                 inconnu.append(f"date du mariage avec {who}")
             elif not date_complete(f["date"]):
@@ -846,7 +851,7 @@ def fiche(m, pid, extra_sections=()):
     d = m.premier(pid, "Décès")
     inh = m.premier(pid, "Inhumation")
     if d and (d["date"] or d["lieu"]):
-        L.append(("ok", f"DÉCÈS : {fdate(d['date']) or 'date inconnue'}{_lieu(d)}" + (f"  (âge : {d['age']})" if d.get("age") else "") + _det(d)))
+        L.append(("ok", f"DÉCÈS : {fdate(d['date']) or 'date inconnue'}{_lieu(d)}" + (f"  (âge : {d['age']})" if d.get("age") else "") + _det(d) + _acte(d)))
         for v in m.autres_versions(pid, d, "Décès"):
             L.append(("indice", f"      autre version : {fdate(v['date']) or '?'}{_lieu(v)}" + (f"   [{v['source']}]" if v.get("source") else "")))
         if not d["date"]:
@@ -889,6 +894,7 @@ def fiche(m, pid, extra_sections=()):
     L.append(("sous2", "AUTRES ÉVÉNEMENTS"))
     lignes = []
     sources = []   # chaque source n'est écrite qu'une fois, en bas ; les lignes portent son numéro [1], [2]…
+    transcrits = set()   # sources dont l'acte est transcrit en base (📜)
     for f in autres:
         t = f["type"]
         y = year(f["date"])
@@ -911,6 +917,8 @@ def fiche(m, pid, extra_sections=()):
             for src in [x.strip() for x in f["source"].split(" ; ") if x.strip()]:
                 if src not in sources:
                     sources.append(src)
+            if f.get("actes"):
+                transcrits.update(x.strip() for x in f["source"].split(" ; ") if x.strip())
             s += "   [" + ", ".join(str(sources.index(x.strip()) + 1) for x in f["source"].split(" ; ") if x.strip()) + "]"
         lignes.append(s)
     if p["note"]:
@@ -922,7 +930,7 @@ def fiche(m, pid, extra_sections=()):
             L.append(("", ""))
             L.append(("sous2", "SOURCES"))
             for k, src in enumerate(sources, 1):
-                L.append(("info", f"  [{k}] {src}"))
+                L.append(("info", f"  [{k}] {src}" + ("   📜 transcription en base" if src in transcrits else "")))
     else:
         L.append(("normal", "  aucun autre renseignement noté"))
 

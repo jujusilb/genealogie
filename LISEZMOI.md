@@ -42,6 +42,13 @@ contient le GEDCOM et les fichiers qu'il cite. Menu **Exporter > Exporter en GED
 À l'import, les images et transcriptions sont copiées dans le dossier `DOCUMENTS` de l'appli et la visionneuse les trouve
 toute seule.
 
+## Carte
+
+Page **🗺 Carte** (barre de gauche) : les lieux de vie sur une carte OpenStreetMap, filtrés par branche, années, zone
+géographique et type d'événement ; clic sur un point pour voir qui y a vécu. Le même choix s'exporte en **KML**
+(Google Earth, Google My Maps) : menu **Exporter > Carte des lieux**. Bouton « Localiser les adresses » : positions GPS
+des rues françaises (service public adresse.data.gouv.fr).
+
 ## Voix du récit
 
 La première fois que tu lis un récit à voix haute, l'appli propose de télécharger des voix françaises plus naturelles
