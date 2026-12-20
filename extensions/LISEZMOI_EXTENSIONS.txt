@@ -1,0 +1,94 @@
+EXTENSIONS DE L'APPLI GÉNÉALOGIE
+================================
+
+Installer une extension (2 clics)
+---------------------------------
+Menu Extensions > Installer une extension…  puis choisis le fichier .py.
+Elle est copiée ici et activée tout de suite, sans redémarrage.
+(Ou copie simplement le fichier .py dans ce dossier puis relance l'appli.)
+Menu Extensions > Gérer les extensions…  pour activer / désactiver.
+Un fichier dont le nom commence par "_" est ignoré.
+
+Retirer une extension : supprimer son fichier .py, et son dossier du même nom s'il y en a un
+(ex. recit_de_vie.py + dossier recit_de_vie avec les voix). Les données déjà dans la base restent.
+Le dossier APPLI ne contient que le moteur (genealogie.py) : tout le reste est ici.
+
+Écrire une extension (ou demander à Claude de le faire)
+-------------------------------------------------------
+Un fichier .py (+ si besoin un dossier du même nom pour ses outils / données), avec :
+
+    EXTENSION = {"nom": "Mon extension", "version": "1.0", "auteur": "...", "description": "..."}
+
+    def setup(app):
+        ...   # appelé au chargement
+
+Ce que "app" met à disposition :
+
+  DONNÉES
+    app.m.P                      dict id -> personne (nom, prenoms, sexe, sosa, pere_id, mere_id,
+                                 surnom, note, branche, faits[], unions[(union_id, conjoint_id)], enfants[])
+    app.m.F                      liste de tous les faits (type, date, lieu, adresse, detail, age, source…)
+    app.m.nom(id)                "NOM Prénoms"
+    app.m.premier(id, "Naissance", "Baptême")   premier fait de ces types
+    app.m.fratrie(id)            frères et sœurs
+    app.m.types                  types de renseignements existants
+    app.db.q(sql, params)        requête SQL DuckDB en lecture -> liste de dict
+    app.db.upsert(table, dict)   ajoute / modifie (journalisé : suivi par sauvegarde et voyage)
+    app.db.delete(table, id)     supprime (journalisé)
+    app.db.noms_lieux()          dict lieu_id -> « Commune, Département, Pays »
+        tables : personnes, unions, faits, types_faits
+    app.data_changed()           à appeler après une modification (recharge l'affichage)
+    app.setting(cle, defaut) / app.set_setting(cle, valeur)   réglages propres à l'ordinateur
+
+  OUTILS
+    app.fdate(date)              date lisible (28/09/1870, vers 1870…)
+    app.year(date)               année (int) ou None
+    app.norm(texte)              mots en majuscules sans accents (pour comparer)
+
+  INTERFACE
+    app.add_person_tab(titre, build, position=None)   build(cadre) -> fonction refresh(personne_id)
+                                          (onglet à droite, sur la fiche ; rang : Fiche = 0, Renseignements = 10,
+                                           rien = à la fin ; Récit 1, Commentaires 2, Mini-arbre 3)
+    app.add_main_tab(titre, build)        build(cadre)  (grand onglet en haut)
+    app.add_fiche_section(titre, fn)      fn(personne_id) -> liste de lignes ajoutées à la Fiche
+    app.add_menu_command(libelle, fn)     entrée dans le menu Extensions
+    app.add_menu_command(libelle, fn, menu="importer" / "exporter" / "outils")   entrée dans une section du menu Fichier
+    app.add_menu(titre)                   nouveau menu dans la barre (avant Extensions) -> tk.Menu à remplir
+    app.add_importeur((".csv",), fn)      fichiers déposés dans A_IMPORTER : proposés au démarrage, fn(chemin)
+    app.on("person_selected", fn(id))     quand on change de personne
+    app.on("data_changed", fn())          après une modification
+    app.on("fermeture", fn())             avant de quitter ou de recharger (F5) : enregistrer ce qui doit l'être
+    app.on("base_vide", fn())             au démarrage, base principale vide (ex. proposer un import Heredis)
+    app.on("tic", fn())                   toutes les 3 secondes
+    app.moteur                            le moteur lui-même (TABLES, SCHEMA, fiche(), Formulaire, A_IMPORTER…)
+    app.goto_person(id)                   aller sur une personne
+    app.cur                               id de la personne affichée
+
+Règles conseillées
+  - Ne jamais écrire dans le dossier SOURCE (lecture seule).
+  - Passer par app.db.upsert / delete pour modifier, sinon les changements ne suivent pas en voyage.
+  - Travail long (parcours de fichiers…) : dans un thread, puis app.after(0, ...) pour l'affichage.
+
+Exemple minimal
+---------------
+    EXTENSION = {"nom": "Compteur", "version": "1.0", "description": "Nombre de renseignements par personne"}
+
+    def setup(app):
+        app.add_fiche_section("Compteur", lambda pid: [f"{len(app.m.P[pid]['faits'])} renseignement(s)"])
+
+Exemple fourni : inventaire_actes.py
+
+AJOUTS v1.2
+  app.m.C[pid]   -> liste des commentaires de la personne (table « commentaires »)
+  app.m.R[pid]   -> récit corrigé à la main, s'il existe (table « recits », id = la personne)
+  app.recit.texte(pid) -> récit écrit automatiquement
+  app.voix.parler(texte) / app.voix.stop() -> lecture à voix haute
+
+--- Ajouts (visionneuse et portraits) ---
+app.voir_acte(fichiers, index=0, titre="", transcription=True, boutons=[(libellé, fn(fenetre, fichier))])
+    ouvre la visionneuse (zoom, rotation, contraste ; PDF et TIFF multi-pages).
+app.transcription_de(fichier) -> chemin du .txt : TRANSCRIPTIONS\<même chemin que l'acte>\<même nom>.txt
+app.a_transcription(fichier)  -> True si elle existe
+événement "transcription_changee" (fichier de l'acte)
+app.portraits.liste(pid) / app.portraits.choix(pid) : photos d'une personne et photo du médaillon
+app.hb / app.head_lbl : en-tête de la fiche (le médaillon s'y place)

@@ -1,0 +1,53 @@
+# Généalogie
+
+Application de bureau (Windows, Python + Tkinter) pour tenir son arbre généalogique : fiches, événements, lieux,
+arbres, récit de vie, visionneuse d'actes avec transcriptions, statistiques, exports (GEDCOM, GEDZIP, Excel, PDF).
+
+**Ce dépôt ne contient que l'application, aucune donnée.** La base (`donnees/genealogie.sqlite`), les sauvegardes et
+les documents restent sur l'ordinateur.
+
+## Installer
+
+1. Installer Python 3.12 ou plus récent : <https://www.python.org/downloads/> (cocher « Add Python to PATH »).
+2. Télécharger ce dépôt (bouton **Code > Download ZIP**, puis décompresser), ou `git clone`.
+3. Dans le dossier, installer les modules :
+   ```
+   pip install -r requirements.txt
+   ```
+4. Double-cliquer sur **`Lancer Genealogie.bat`**.
+
+## Premier lancement
+
+La base est vide : une fenêtre d'accueil demande
+
+1. **ton arbre** : un fichier **GEDCOM** (`.ged`, exporté de Heredis, Geneanet…) ou **GEDZIP** (`.gdz`) ;
+2. le **dossier de tes sources** (images des actes) — facultatif ;
+3. le **dossier de tes transcriptions** (`.txt`) — facultatif.
+
+Sans dossier de sources, tout marche sauf la visionneuse d'actes (pas d'images).
+
+## GEDZIP : l'arbre + les images dans un seul fichier
+
+Comme un `.kmz` est un `.kml` zippé avec ses images, un **GEDZIP** (`.gdz`, format prévu par GEDCOM 7) est un zip qui
+contient le GEDCOM et les fichiers qu'il cite. Menu **Exporter > Exporter en GEDZIP** crée un fichier avec :
+
+- `gedcom.ged` : l'arbre, lisible par les autres logiciels ;
+- `ACTES/…` : les images **des actes seulement** (celles rattachées à un acte, celles qui ont une transcription, les photos
+  de sépultures) — pas tout le dossier des sources ;
+- `TRANSCRIPTIONS/…` : les transcriptions ;
+- `base/genealogie.sql` : la base complète. À l'import, l'appli la reprend telle quelle (témoins, détails, sépultures,
+  sosa…) ; les autres logiciels l'ignorent.
+
+À l'import, les images et transcriptions sont copiées dans le dossier `DOCUMENTS` de l'appli et la visionneuse les trouve
+toute seule.
+
+## Voix du récit
+
+La première fois que tu lis un récit à voix haute, l'appli propose de télécharger des voix françaises plus naturelles
+([Piper](https://github.com/rhasspy/piper) : Siwis, femme, et Tom, homme ; environ 150 Mo, une seule fois). Si tu
+refuses, c'est la voix de Windows qui lit. Pour les télécharger plus tard : menu **Outils > Récit : télécharger les voix**.
+
+## Extensions
+
+Tout ce qui n'est pas le moteur (`genealogie.py`, `donnees.py`, `schema.sql`) est une extension retirable dans
+`extensions/` : voir `extensions/LISEZMOI_EXTENSIONS.txt`.

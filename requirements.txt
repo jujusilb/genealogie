@@ -1,0 +1,6 @@
+pillow
+numpy
+matplotlib
+openpyxl
+pymupdf
+pywin32

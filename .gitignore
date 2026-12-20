@@ -1,0 +1,22 @@
+# Données personnelles : JAMAIS dans le dépôt
+donnees/
+SAUVEGARDES/
+SAUVEGARDES_*/
+A_IMPORTER/
+DOCUMENTS/
+*.sqlite
+*.sqlite-*
+*.duckdb
+*.verrou
+*.ged
+*.gdz
+*.zip
+
+# Voix du récit (gros fichiers téléchargés à part, voir LISEZMOI.md)
+extensions/recit_de_vie/voix/
+
+# Divers
+__pycache__/
+*.pyc
+ANCIENNES_EXTENSIONS/
+* - Copie.py
