@@ -34,6 +34,7 @@ contient le GEDCOM et les fichiers qu'il cite. Menu **Exporter > Exporter en GED
 - `gedcom.ged` : l'arbre, lisible par les autres logiciels ;
 - `ACTES/…` : les images **des actes seulement** (celles rattachées à un acte, celles qui ont une transcription, les photos
   de sépultures) — pas tout le dossier des sources ;
+- les **photos des personnes et des couples** (celles des médaillons et de l'onglet Photos, les photos de mariage) ;
 - `TRANSCRIPTIONS/…` : les transcriptions ;
 - `base/genealogie.sql` : la base complète. À l'import, l'appli la reprend telle quelle (témoins, détails, sépultures,
   sosa…) ; les autres logiciels l'ignorent.

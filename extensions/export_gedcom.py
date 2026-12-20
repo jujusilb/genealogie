@@ -53,7 +53,8 @@ def setup(app):
             app.config(cursor="")
         messagebox.showinfo("Exporter en GEDZIP",
                             f"Fichier créé :\n{p}\n\n{bilan['personnes']} personnes, {bilan['familles']} familles, "
-                            f"{bilan['renseignements']} renseignements,\n{bilan['images']} images, {bilan['textes']} transcriptions "
+                            f"{bilan['renseignements']} renseignements,\n{bilan['images']} images (dont {bilan['photos']} photos "
+                            f"des personnes et des couples), {bilan['textes']} transcriptions "
                             f"({bilan['mo']} Mo).\n\nPour l'ouvrir sur un autre ordinateur : installer l'appli, puis au premier "
                             "lancement choisir ce fichier (ou menu Importer > « Importer un arbre GEDCOM ou GEDZIP… »).")
 
@@ -63,10 +64,53 @@ def setup(app):
 IMAGES = (".jpg", ".jpeg", ".png", ".gif", ".tif", ".tiff", ".bmp", ".webp", ".pdf")
 
 
+MOTS_UNION = ("mariage", "noces", "union", "couple", "fiancailles", "fiançailles")
+
+
+def photos_des_personnes(app, racine_a):
+    """Photos du médaillon et de l'onglet Photos (celles que l'extension Portraits rattache aux personnes, couples compris),
+    les photos choisies pour les médaillons, et les photos de mariage / d'union des dossiers « photo ».
+    -> {chemin relatif au dossier des sources: titre}"""
+    import time
+    res = {}
+    port = getattr(app, "portraits", None)
+    if port:
+        if not port.pret:          # la recherche des photos tourne encore : on l'attend (2 minutes au plus)
+            debut = time.time()
+            while not port.pret and time.time() - debut < 120:
+                app.update()
+                time.sleep(0.05)
+        noms = {}
+        for pid, l in port.photos.items():
+            for x in l:
+                noms.setdefault(x["f"], []).append(app.m.nom(pid))
+        for f, n in noms.items():
+            res[os.path.normpath(os.path.relpath(f, racine_a))] = "Photo : " + ", ".join(n)
+        try:
+            import json
+            for pid, c in json.loads(app.setting("portraits_choix", "{}") or "{}").items():
+                if c.get("f") and not os.path.isabs(c["f"]):
+                    res.setdefault(os.path.normpath(c["f"]), "Médaillon : " + app.m.nom(pid))
+        except Exception:
+            pass
+    if racine_a and os.path.isdir(racine_a):
+        for d, dirs, fs in os.walk(racine_a):
+            dirs[:] = [x for x in dirs if not x.startswith("_")]   # _DOUBLONS, _A TRIER… : non
+            rel_d = os.path.relpath(d, racine_a)
+            if "photo" not in rel_d.lower():
+                continue
+            for f in fs:
+                if f.lower().endswith(IMAGES[:-1]) and (any(m in f.lower() for m in MOTS_UNION)
+                                                       or os.path.basename(d).lower() in ("union", "unions", "mariage", "mariages")):
+                    res.setdefault(os.path.normpath(os.path.join(rel_d, f)), "Photo d'union : " + os.path.splitext(f)[0])
+    return res
+
+
 def exporter_gedzip(app, chemin, inclure_perso=True):
     """GEDZIP = un zip avec « gedcom.ged » et les fichiers qu'il cite : images des actes (dossier ACTES, mêmes chemins que
     dans le dossier des sources) et transcriptions (dossier TRANSCRIPTIONS). Seules les images utilisées sont mises :
-    celles des actes en base, des sépultures, et celles qui ont une transcription."""
+    celles des actes en base, des sépultures, celles qui ont une transcription, et les photos des personnes et des couples
+    (médaillons, onglet Photos, photos de mariage)."""
     import tempfile
     vis = getattr(app, "visionneuse", None)
     racine_a = vis.ch.actes() if vis else os.path.normpath(app.setting("actes_dossier", ""))
@@ -89,6 +133,10 @@ def exporter_gedzip(app, chemin, inclure_perso=True):
                         if os.path.isfile(base_img + ext):
                             images.setdefault(os.path.normpath(os.path.splitext(rel)[0] + ext), os.path.splitext(f)[0])
                             break
+    n_photos = len(images)
+    for rel, t in photos_des_personnes(app, racine_a).items():
+        images.setdefault(rel, t)
+    n_photos = len(images) - n_photos
     presentes = {rel: t for rel, t in images.items() if os.path.isfile(os.path.join(racine_a, rel))}
     medias = [("ACTES/" + rel.replace(os.sep, "/"), t) for rel, t in sorted(presentes.items())]
     medias += [("TRANSCRIPTIONS/" + rel.replace(os.sep, "/"), "Transcription") for rel in sorted(textes)]
@@ -110,7 +158,7 @@ def exporter_gedzip(app, chemin, inclure_perso=True):
         os.replace(en_cours, chemin)
     finally:
         os.remove(tmp.name)
-    bilan.update(images=len(presentes), textes=len(textes), mo=round(os.path.getsize(chemin) / 2 ** 20))
+    bilan.update(photos=n_photos, images=len(presentes), textes=len(textes), mo=round(os.path.getsize(chemin) / 2 ** 20))
     return bilan
 
 
