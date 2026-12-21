@@ -67,6 +67,48 @@ IMAGES = (".jpg", ".jpeg", ".png", ".gif", ".tif", ".tiff", ".bmp", ".webp", ".p
 RE_MORCEAU = re.compile(r"(\s*\(\d+\)|[\s_-]*\d{1,2}|\s+(bis|suite|fin))+$", re.I)   # « … 2 », « … (3) », « … suite »
 
 
+RE_HD = re.compile(r"(?i)(^|[\s_\-(])hd([\s_\-).]|$)")   # « naissance X HD FRAD029_….jpg »
+
+
+def cle_acte(nom):
+    """« Naissance DURAND Jean-Pierre 1862 (2) » et « naissance durand jean pierre HD FRAD… » -> même clé."""
+    import unicodedata
+    s = os.path.splitext(nom)[0]
+    s = re.split(r"(?i)(?:^|[\s_\-(])hd(?:[\s_\-).]|$)", s)[0]
+    s = re.sub(r"(?i)\s*\(recoll[ée]\)", "", s)
+    s = RE_MORCEAU.sub("", s)
+    s = re.sub(r"[\s_-]*\b1[5-9]\d\d\b\s*$", "", s)        # année en fin de nom
+    s = "".join(c for c in unicodedata.normalize("NFD", s) if unicodedata.category(c) != "Mn")
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", s.lower()).split())
+
+
+def remplacer_par_hd(images, racine_a, garder=()):
+    """Dans un dossier où l'acte existe en HD (« … HD … »), on met la HD et on enlève les morceaux et le « (recollé) »
+    du même acte, sauf les fichiers rattachés à un acte en base (« garder ») : l'appli en a besoin.
+    Modifie images ; renvoie la liste des fichiers enlevés."""
+    enleves = []
+    dossiers = {}
+    for rel in images:
+        dossiers.setdefault(os.path.dirname(rel), []).append(rel)
+    for d, rels in dossiers.items():
+        try:
+            fs = os.listdir(os.path.join(racine_a, d))
+        except OSError:
+            continue
+        hd = {cle_acte(f): f for f in fs if RE_HD.search(os.path.splitext(f)[0]) and f.lower().endswith(IMAGES)}
+        if not hd:
+            continue
+        for rel in rels:
+            f = os.path.basename(rel)
+            k = cle_acte(f)
+            if k in hd and not RE_HD.search(os.path.splitext(f)[0]):
+                images.setdefault(os.path.normpath(os.path.join(d, hd[k])), images[rel] + " (HD)")
+                if rel not in garder:
+                    del images[rel]
+                    enleves.append(rel)
+    return enleves
+
+
 MOTS_UNION = ("mariage", "noces", "union", "couple", "fiancailles", "fiançailles")
 
 
@@ -152,6 +194,8 @@ def exporter_gedzip(app, chemin, inclure_perso=True):
                 if f.lower().endswith(" (recollé).jpg"):
                     rel = os.path.normpath(os.path.relpath(os.path.join(d, f), racine_a))
                     images.setdefault(rel, os.path.splitext(f)[0])
+    remplaces = remplacer_par_hd(images, racine_a, garder={os.path.normpath(r["fichier"]) for r in app.base.q(
+        "select fichier from actes_fichiers where fichier is not null")})
     n_photos = len(images)
     for rel, t in photos_des_personnes(app, racine_a).items():
         images.setdefault(rel, t)
