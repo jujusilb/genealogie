@@ -71,7 +71,7 @@ RE_HD = re.compile(r"(?i)(^|[\s_\-(])hd([\s_\-).]|$)")   # « naissance X HD FRA
 
 
 def cle_acte(nom):
-    """« Naissance DURAND Jean-Pierre 1862 (2) » et « naissance durand jean pierre HD FRAD… » -> même clé."""
+    """« Naissance DUPONT Jean 1862 (2) » et « naissance dupont jean HD FRAD… » -> même clé."""
     import unicodedata
     s = os.path.splitext(nom)[0]
     s = re.split(r"(?i)(?:^|[\s_\-(])hd(?:[\s_\-).]|$)", s)[0]
