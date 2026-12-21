@@ -1428,7 +1428,16 @@ class FenetreIdentite(tk.Toplevel):
 # ===================================================================== application
 class App(tk.Tk):
     def __init__(self):
+        try:   # Windows : l'appli a sa propre case dans la barre des tâches (sinon elle prend l'icône de Python)
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("genealogie.appli")
+        except Exception:
+            pass
         super().__init__()
+        try:   # l'arbre 🌳 comme icône (fenêtre et barre des tâches)
+            self.iconbitmap(default=os.path.join(APPLI, "icone.ico"))
+        except Exception:
+            pass
         self.title("Généalogie" + ("" if base_principale() else f"   –   BASE : {os.path.basename(DB_PATH)}  (pas ta base principale)"))
         self.geometry("1400x860")
         os.makedirs(A_IMPORTER, exist_ok=True)
