@@ -64,6 +64,9 @@ def setup(app):
 IMAGES = (".jpg", ".jpeg", ".png", ".gif", ".tif", ".tiff", ".bmp", ".webp", ".pdf")
 
 
+RE_MORCEAU = re.compile(r"(\s*\(\d+\)|[\s_-]*\d{1,2}|\s+(bis|suite|fin))+$", re.I)   # « … 2 », « … (3) », « … suite »
+
+
 MOTS_UNION = ("mariage", "noces", "union", "couple", "fiancailles", "fiançailles")
 
 
@@ -133,6 +136,22 @@ def exporter_gedzip(app, chemin, inclure_perso=True):
                         if os.path.isfile(base_img + ext):
                             images.setdefault(os.path.normpath(os.path.splitext(rel)[0] + ext), os.path.splitext(f)[0])
                             break
+    # actes en plusieurs morceaux : on ajoute aussi l'image recollée (« <racine> (recollé).jpg », même dossier)
+    for rel, t in list(images.items()):
+        d, f = os.path.split(rel)
+        racine = RE_MORCEAU.sub("", os.path.splitext(f)[0]).strip()
+        if racine and "recoll" not in f.lower():
+            r2 = os.path.join(d, racine + " (recollé).jpg")
+            if os.path.isfile(os.path.join(racine_a, r2)):
+                images.setdefault(os.path.normpath(r2), (t or racine) + " (recollé)")
+    # et tous les autres actes recollés, même pas encore en base ni transcrits
+    if racine_a and os.path.isdir(racine_a):
+        for d, dirs, fs in os.walk(racine_a):
+            dirs[:] = [x for x in dirs if not x.startswith("_")]
+            for f in fs:
+                if f.lower().endswith(" (recollé).jpg"):
+                    rel = os.path.normpath(os.path.relpath(os.path.join(d, f), racine_a))
+                    images.setdefault(rel, os.path.splitext(f)[0])
     n_photos = len(images)
     for rel, t in photos_des_personnes(app, racine_a).items():
         images.setdefault(rel, t)
