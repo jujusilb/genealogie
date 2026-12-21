@@ -10,11 +10,10 @@ les documents restent sur l'ordinateur.
 
 1. Installer Python 3.12 ou plus récent : <https://www.python.org/downloads/> (cocher « Add Python to PATH »).
 2. Télécharger ce dépôt (bouton **Code > Download ZIP**, puis décompresser), ou `git clone`.
-3. Dans le dossier, installer les modules :
-   ```
-   pip install -r requirements.txt
-   ```
-4. Double-cliquer sur **`Lancer Genealogie.bat`**.
+3. Double-cliquer sur **`Lancer Genealogie.bat`**.
+   Au premier lancement, il installe tout seul les modules Python nécessaires (`requirements.txt`, avec `pip`,
+   connexion internet nécessaire, quelques minutes), puis ouvre l'appli. Les fois suivantes, il ouvre l'appli
+   directement. (À la main, si besoin : `pip install -r requirements.txt` dans le dossier.)
 
 ## Premier lancement
 
@@ -39,8 +38,9 @@ contient le GEDCOM et les fichiers qu'il cite. Menu **Exporter > Exporter en GED
 - `base/genealogie.sql` : la base complète. À l'import, l'appli la reprend telle quelle (témoins, détails, sépultures,
   sosa…) ; les autres logiciels l'ignorent.
 
-À l'import, les images et transcriptions sont copiées dans le dossier `DOCUMENTS` de l'appli et la visionneuse les trouve
-toute seule.
+À l'import, les images et transcriptions sont copiées dans le dossier `DOCUMENTS` de l'appli (`DOCUMENTS\ACTES` et
+`DOCUMENTS\TRANSCRIPTIONS`) ; la visionneuse et l'inventaire des actes les trouvent tout seuls. Si le dossier des actes
+ou des transcriptions noté dans les réglages n'existe pas sur l'ordinateur, l'appli cherche aussi dans `DOCUMENTS`.
 
 ## Carte
 

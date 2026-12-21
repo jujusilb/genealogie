@@ -1498,8 +1498,20 @@ class App(tk.Tk):
         self.after(3000, self._surveiller)
 
     # ---------------------------------------------------------------- API extensions
+    # dossiers des actes et des transcriptions : si celui des réglages n'existe pas sur cet ordinateur, on cherche
+    # aussi là où l'import d'un GEDZIP les range (APPLI\DOCUMENTS\…), puis à côté du dossier APPLI
+    DOSSIERS_DE_SECOURS = {"actes_dossier": (("DOCUMENTS", "ACTES"), ("..", "DOCUMENTS", "ACTES"), ("..", "SOURCE", "PRINCIPAL")),
+                           "transcriptions_dossier": (("DOCUMENTS", "TRANSCRIPTIONS"), ("..", "DOCUMENTS", "TRANSCRIPTIONS"),
+                                                      ("..", "TRANSCRIPTIONS"))}
+
     def setting(self, k, default=None):
-        return self.base.get_setting(k, default)
+        v = self.base.get_setting(k, default)
+        if k in self.DOSSIERS_DE_SECOURS and not (v and os.path.isdir(v)):
+            for morceaux in self.DOSSIERS_DE_SECOURS[k]:
+                d = os.path.normpath(os.path.join(APPLI, *morceaux))
+                if os.path.isdir(d):
+                    return d
+        return v
 
     def set_setting(self, k, v):
         self.base.set_setting(k, v)

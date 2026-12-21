@@ -333,6 +333,15 @@ def setup(app):
             app.set_setting("transcriptions_dossier", os.path.normpath(trans))
         app.data_changed()
         app.refresh_list()
+        # l'inventaire des actes et les photos ont été analysés au démarrage, avec l'ancien dossier et sans l'arbre :
+        # on relance, maintenant que l'arbre importé est chargé
+        for nom_ext in ("inventaire", "portraits"):
+            ext_ = getattr(app, nom_ext, None)
+            if actes and ext_ is not None and hasattr(ext_, "lancer"):
+                try:
+                    ext_.lancer()
+                except Exception:
+                    traceback.print_exc()
         if trans and hasattr(app, "synchroniser_transcriptions_silencieux"):
             app.synchroniser_transcriptions_silencieux()   # les transcriptions du dossier -> table des actes
         app.config(cursor="")
