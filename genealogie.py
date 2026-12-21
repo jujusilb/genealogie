@@ -174,7 +174,7 @@ TABLES = {  # tables « logiques » vues par l'appli (colonnes telles que donnee
     "sources": ["id", "titre", "fichier", "cote", "note", "origine", "modifie_le"],
     "actes": ["id", "type", "titre", "texte", "fichier_texte", "source_id", "note", "origine", "modifie_le"],
     "actes_fichiers": ["id", "acte_id", "fichier", "fichier_texte", "ordre", "origine", "modifie_le"],
-    "faits_sources": ["id", "fait_id", "source_id", "note", "origine", "modifie_le"],
+    "faits_sources": ["id", "fait_id", "source_id", "acte_id", "note", "origine", "modifie_le"],
 }
 TABLES["faits"] = TABLES["faits"] + ["lieu_id"]
 TABLES["sepultures"] = TABLES["sepultures"] + ["lieu_id"]

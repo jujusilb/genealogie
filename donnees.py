@@ -1099,6 +1099,9 @@ class Base:
         if fid and sid:
             self.con.execute("insert or ignore into faits_sources(fait_id, source_id, note) values (?,?,?)",
                              [fid, sid, r.get("note")])
+            if r.get("acte_id"):   # l'acte transcrit qui prouve le fait (« 📜 » dans la fiche)
+                self.con.execute("update faits_sources set acte_id=? where fait_id=? and source_id=?",
+                                 [self.id_de("actes", r["acte_id"]), fid, sid])
 
 
 # ===================================================================== conversion (20/12/2026)
