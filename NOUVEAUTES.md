@@ -3,6 +3,11 @@
 Numéro de version : **gros changement . nouveauté . correction** (exemple : 1.3.1 corrige la 1.3.0).
 La version de l'appli est écrite dans le titre de sa fenêtre.
 
+## 1.4.0 — 22/12/2026
+
+- `Lancer Genealogie.bat` met l'appli à jour tout seul avant de l'ouvrir, si elle a été installée avec `git clone`.
+  Sans internet, elle s'ouvre avec la version déjà là. La base et les documents ne sont jamais touchés.
+
 ## 1.3.0 — 22/12/2026
 
 - Lieux saisis par niveaux : numéro, voie, hameau ou lieu-dit, arrondissement, commune, département, pays, continent.

@@ -1,9 +1,22 @@
 @echo off
-rem Lance l'appli. Au premier lancement (ou s'il manque un module), installe d'abord les modules Python
+rem Met l'appli a jour depuis GitHub (si le dossier vient de "git clone"), puis la lance. Au premier lancement (ou s'il manque un module), installe d'abord les modules Python
 rem de requirements.txt avec pip, dans le compte de l'utilisateur. Ensuite, lance l'appli sans fenetre noire.
 setlocal
 cd /d "%~dp0"
 
+rem 0. Mise a jour. Sans git, sans dossier .git (ZIP) ou sans internet : on continue avec la version deja la.
+rem    --ff-only : ne touche jamais a un fichier modifie sur cet ordinateur. La base et les documents ne sont pas dans git.
+rem    Ce fichier peut lui-meme etre remplace par la mise a jour : tout tient sur UNE ligne, puis on le relit du debut.
+if "%~1"=="deja" goto :python
+if not exist ".git" goto :python
+rem    Sur l'ordinateur ou l'appli est developpee, le fichier .git\pas_de_maj desactive cette etape.
+if exist ".git\pas_de_maj" goto :python
+where git >nul 2>nul || goto :python
+echo Recherche d'une mise a jour...
+set "GIT_TERMINAL_PROMPT=0"
+(git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=10 pull --ff-only --quiet || echo Pas de mise a jour possible : l'appli demarre avec la version deja la.) & call "%~f0" deja & exit /b
+
+:python
 rem 1. Trouver Python (la ou il est installe d'habitude)
 set "PY="
 set "PYW="

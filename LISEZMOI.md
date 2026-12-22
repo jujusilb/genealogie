@@ -15,7 +15,8 @@ La version est écrite dans le titre de la fenêtre ; ce qui change à chaque ve
 3. Double-cliquer sur **`Lancer Genealogie.bat`**.
    Au premier lancement, il installe tout seul les modules Python nécessaires (`requirements.txt`, avec `pip`,
    connexion internet nécessaire, quelques minutes), puis ouvre l'appli. Les fois suivantes, il ouvre l'appli
-   directement. (À la main, si besoin : `pip install -r requirements.txt` dans le dossier.)
+   directement. Avec `git clone`, il prend aussi la dernière version de l'appli à chaque lancement (avec un ZIP, il
+   faut retélécharger). (À la main, si besoin : `pip install -r requirements.txt` dans le dossier.)
 
 ## Premier lancement
 
