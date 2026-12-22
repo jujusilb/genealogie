@@ -17,8 +17,8 @@ EXTENSION = {
     "description": "Arbre des lieux (pays, départements, communes…) : voir qui y est né, renommer, déplacer, fusionner les doublons.",
 }
 
-TYPES = ["pays", "région", "département", "district", "commune", "arrondissement", "voie", "numéro", "hameau / lieu-dit", "adresse",
-         "hôpital", "cimetière", "camp", "lieu non situé"]
+TYPES = ["continent", "pays", "région", "département", "district", "commune", "arrondissement", "voie", "numéro", "hameau / lieu-dit", "adresse",
+         "établissement", "hôpital", "cimetière", "camp", "lieu non situé"]
 NOIR, BLANC = "#000000", "#ffffff"
 
 # Régions d'avant la réforme de 2016 (22 régions de métropole + outre-mer).
@@ -51,20 +51,7 @@ REGIONS = {
     "Outre-mer": "Guadeloupe|Martinique|Guyane|La Réunion|Réunion|Mayotte|Saint-Pierre-et-Miquelon|"
                  "Nouvelle-Calédonie|Polynésie française|Wallis-et-Futuna",
 }
-CONTINENTS = {
-    "Europe": "Allemagne|Autriche|Belgique|Bulgarie|Danemark|Espagne|Estonie|Finlande|Grèce|Hongrie|Irlande|Islande|"
-              "Italie|Lettonie|Lituanie|Luxembourg|Malte|Moldavie|Monaco|Norvège|Pays-Bas|Hollande|Pologne|Portugal|"
-              "Roumanie|Royaume-Uni|Angleterre|Écosse|Russie|Serbie|Croatie|Slovénie|Slovaquie|Suède|Suisse|"
-              "Tchécoslovaquie|Tchéquie|République tchèque|Ukraine|Biélorussie|Yougoslavie|Albanie|Bosnie|Bessarabie|"
-              "Galicie|Prusse|Autriche-Hongrie|Lituanie|Andorre|Liechtenstein",
-    "Afrique": "Algérie|Maroc|Tunisie|Égypte|Libye|Sénégal|Mali|Côte d'Ivoire|Cameroun|Madagascar|Congo|Gabon|"
-               "Niger|Tchad|Bénin|Togo|Guinée|Mauritanie|Burkina Faso|Haute-Volta|Djibouti|Afrique du Sud|Éthiopie",
-    "Asie et Proche-Orient": "Chine|Japon|Inde|Indochine|Viêt Nam|Vietnam|Cambodge|Laos|Turquie|Empire ottoman|"
-                             "Palestine|Israël|Liban|Syrie|Iran|Perse|Irak|Arménie|Géorgie|Corée|Thaïlande",
-    "Amériques": "États-Unis|Etats-Unis|USA|Canada|Mexique|Brésil|Argentine|Chili|Uruguay|Pérou|Colombie|"
-                 "Venezuela|Cuba|Haïti",
-    "Océanie": "Australie|Nouvelle-Zélande",
-}
+from saisie_lieux import CONTINENTS, NOM_CONTINENT, ouvrir_lieu
 
 
 def _cle(s):
@@ -301,6 +288,8 @@ def setup(app):
                     g = "France"
                 elif t == "pays":
                     g = CONTINENT_DE.get(k, "Autres pays")
+                elif t == "continent":
+                    g = NOM_CONTINENT.get(k, "Autres")
                 elif t == "camp":
                     g = "Camps"
                 elif t == "lieu non situé":
@@ -448,14 +437,39 @@ def setup(app):
             return s[0]
 
         def nouveau():
-            parent = tv.selection()[0] if tv.selection() and tv.selection()[0] in etat["L"] else None
-            nom = simpledialog.askstring("Nouveau lieu", "Nom du lieu" + (f" (dans {etat['N'][parent]})" if parent else "") + " :",
-                                         parent=cadre)
-            if not nom:
+            """Nouveau lieu, niveau par niveau ; ce qui est choisi dans l'arbre sert de point de départ."""
+            choix = tv.selection()[0] if tv.selection() and tv.selection()[0] in etat["L"] else None
+            i = ouvrir_lieu(cadre, app.db, lieu_id=choix)
+            if i:
+                apres()
+                if tv.exists(i):
+                    tv.selection_set(i)
+                    tv.see(i)
+
+        def situer():
+            """Un « lieu non situé » : dire enfin où il est. Tout ce qui y était rangé passe au lieu précisé."""
+            i = sel()
+            if not i:
                 return
-            typ = simpledialog.askstring("Nouveau lieu", "Type (" + ", ".join(TYPES) + ") :", parent=cadre,
-                                         initialvalue="commune")
-            app.db.upsert("lieux", dict(nom=nom.strip(), type=(typ or "").strip() or None, parent_id=parent, origine="manuel"))
+            r = etat["L"][i]
+            if r["type"] not in ("lieu non situé", "adresse"):
+                messagebox.showinfo("Situer", f"« {etat['N'][i]} » est déjà situé.\n"
+                                              "Pour le ranger ailleurs : « Déplacer… ».")
+                return
+            j = ouvrir_lieu(cadre, app.db, texte="", lieu_id=None, message=f"Où se trouve « {r['nom']} » ? Écris son nom au bon niveau.")
+            if not j or j == i:
+                return
+            charger()
+            if j in descendants(i):
+                messagebox.showinfo("Situer", "Ce lieu est rangé dans celui que tu veux situer : impossible.")
+                return
+            if not messagebox.askyesno("Situer", f"« {r['nom']} » devient :\n{etat['N'][j]}\n\nContinuer ?"):
+                apres()
+                return
+            garde = {k: r[k] for k in ("latitude", "longitude", "note") if r.get(k) and not etat["L"][j].get(k)}
+            fusionner_vers(i, j)
+            if garde:
+                app.db.update("lieux", j, **garde)
             apres()
 
         def modifier():
@@ -614,7 +628,7 @@ def setup(app):
         l1, l2 = ttk.Frame(bt), ttk.Frame(bt)
         l1.pack(fill="x")
         l2.pack(fill="x", pady=(4, 0))
-        for t, fn in (("Nouveau lieu…", nouveau), ("Modifier…", modifier), ("Déplacer…", deplacer),
+        for t, fn in (("Nouveau lieu…", nouveau), ("Modifier…", modifier), ("Situer…", situer), ("Déplacer…", deplacer),
                       ("Ancien nom…", anciens_noms), ("Supprimer", supprimer)):
             ttk.Button(l1, text=t, command=fn).pack(side="left", padx=2)
         for t, fn in (("Remplacer par… (doublon, mal écrit)", fusionner), ("Fusionner les graphies proches…", fusion_groupee)):

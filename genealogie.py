@@ -78,6 +78,7 @@ ttk.Treeview.heading = _heading_triable
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import donnees
+import saisie_lieux
 
 APPLI = os.path.dirname(os.path.abspath(__file__))
 DONNEES = os.path.join(APPLI, "donnees")
@@ -394,7 +395,7 @@ class Lieux:
 
     def dept(self, d, pays_id):
         d = d.strip()
-        return self.lieu(DEPTS.get(cle(d), d), "département", pays_id)
+        return self.lieu(DEPTS.get(cle(d)) or saisie_lieux.nom_propre("departement", d), "département", pays_id)
 
     def commune(self, c, dept_id):
         c = c.strip()
@@ -512,6 +513,7 @@ class Modele:
         self.U = {r["id"]: r for r in b.lire("unions")}
         self.F = b.lire("faits")
         self.LN = b.noms_lieux()  # code de lieu -> « Commune, Département, Pays »
+        self.NIV = saisie_lieux.Niveaux(b)  # les lieux par niveaux (voie, commune, département…)
         for p in self.P.values():
             p["faits"], p["unions"], p["enfants"] = [], [], []
         for u in self.U.values():
@@ -672,14 +674,19 @@ class Modele:
         return sorted(l, key=lambda f: (not date_complete(f["date"]), not f["date"], not f["lieu"],
                                         types.index(f["type"]) if f["type"] in types else 9))[0]
 
+    def lieu_court(self, lieu):
+        """« Rue X, Brest, Finistère, France » -> « Brest » : la commune (jamais la rue ni le numéro seuls)."""
+        i = self.NIV.par_nom.get(lieu or "")
+        return self.NIV.court(i) if i else (lieu or "").split(",")[0].strip()
+
     def autres_versions(self, pid, garde, *types):
         """Les autres versions (dates/lieux différents) d'un même événement."""
         if not garde:
             return []
-        vus = {(fdate(garde["date"]), (garde["lieu"] or "").split(",")[0].strip().lower())}
+        vus = {(fdate(garde["date"]), self.lieu_court(garde["lieu"]).lower())}
         out = []
         for f in self.faits(pid, *types):
-            k = (fdate(f["date"]), (f["lieu"] or "").split(",")[0].strip().lower())
+            k = (fdate(f["date"]), self.lieu_court(f["lieu"]).lower())
             if f is garde or k in vus or (not f["date"] and not f["lieu"]):
                 continue
             vus.add(k)
@@ -981,13 +988,15 @@ def fiche(m, pid, extra_sections=()):
 class Formulaire(tk.Toplevel):
     def __init__(self, master, titre, champs, valeurs=None, extra=None):
         """champs : liste de (cle, libelle, type, options) ; type = entry|text|combo|combo_libre|auto|auto_mot
-        (auto / auto_mot : options = fonction qui renvoie la liste des suggestions ; auto_mot complète le dernier mot)"""
+        (auto / auto_mot : options = fonction qui renvoie la liste des suggestions ; auto_mot complète le dernier mot)
+        type « lieu » : options = (base, fonction des suggestions) ; un lieu inconnu est précisé avant d'enregistrer"""
         super().__init__(master)
         self.title(titre)
         self.transient(master)
         self.resizable(True, False)
         self.result = None
         self.vars = {}
+        self.lieux = {}      # cases « lieu » : clé -> (base, texte de départ)
         valeurs = valeurs or {}
         f = ttk.Frame(self, padding=10)
         f.pack(fill="both", expand=True)
@@ -1013,6 +1022,11 @@ class Formulaire(tk.Toplevel):
                 v = tk.StringVar(value=valeurs.get(k) or "")
                 w = ttk.Entry(f, textvariable=v, width=50)
                 self.vars[k] = v
+                if typ == "lieu":
+                    base, source = opts
+                    Suggestions(w, source)
+                    self.lieux[k] = (base, v.get().strip())
+                    saisie_lieux.bouton_lieu(f, w, base).grid(row=i, column=2, padx=(6, 0))
             w.grid(row=i, column=1, sticky="ew", pady=3)
             if i == 0:
                 w.focus_set()
@@ -1029,6 +1043,13 @@ class Formulaire(tk.Toplevel):
         self.wait_window()
 
     def ok(self):
+        for k, (base, avant) in self.lieux.items():
+            t = self.vars[k].get().strip()
+            if t != avant:
+                t = saisie_lieux.verifier_lieu(self, base, t)
+                if t is None:
+                    return
+                self.vars[k].set(t)
         self.result = {k: (v.get("1.0", "end").strip() if isinstance(v, tk.Text) else v.get().strip()) for k, v in self.vars.items()}
         self.destroy()
 
@@ -1087,8 +1108,8 @@ class Suggestions:
     mode « tout » (la case entière), « mot » (le dernier mot : prénoms), « liste » (après le dernier « ; »).
     Flèches haut / bas pour choisir, Entrée ou clic pour prendre, Échap pour fermer."""
 
-    def __init__(self, widget, source, mode="tout"):
-        self.w, self.source, self.mode = widget, source, mode
+    def __init__(self, widget, source, mode="tout", largeur=260):
+        self.w, self.source, self.mode, self.largeur = widget, source, mode, largeur
         self.pop = self.lb = None
         widget.bind("<KeyRelease>", self._tape, add="+")
         widget.bind("<Down>", lambda e: self._bouge(1), add="+")
@@ -1135,7 +1156,7 @@ class Suggestions:
             self.lb.insert("end", r)
         self.lb.configure(height=min(8, len(res)))
         x, y = self.w.winfo_rootx(), self.w.winfo_rooty() + self.w.winfo_height()
-        self.pop.geometry(f"{max(self.w.winfo_width(), 260)}x{min(8, len(res)) * 20 + 6}+{x}+{y}")
+        self.pop.geometry(f"{max(self.w.winfo_width(), self.largeur)}x{min(8, len(res)) * 20 + 6}+{x}+{y}")
 
     def _bouge(self, d):
         if not self.pop:
@@ -1193,6 +1214,9 @@ class Suggestions:
             except tk.TclError:
                 pass
         self.pop = self.lb = None
+
+
+saisie_lieux.Suggestions = Suggestions
 
 
 class FenetreIdentite(tk.Toplevel):
@@ -1308,7 +1332,8 @@ class FenetreIdentite(tk.Toplevel):
         self._case(r, cle + "_date", "le", fdate(f.get("date")) or f.get("date"), 18)
         if heure:
             self._case(r, cle + "_heure", "heure", (f.get("details") or {}).get("heure"), 11)
-        self._case(r, cle + "_lieu", "à", f.get("lieu"), 36, self.m.liste_lieux)
+        w = self._case(r, cle + "_lieu", "à", f.get("lieu"), 36, self.m.liste_lieux)
+        saisie_lieux.bouton_lieu(r, w, self.base).pack(side="left", padx=(0, 10))
 
     def _bloc_mariage(self, cle, fait, uid, conjoint):
         self._titre("MARIAGE" if uid else "MARIAGE (en ajouter un)")
@@ -1365,6 +1390,14 @@ class FenetreIdentite(tk.Toplevel):
         nom, prenoms = self._val("nom"), self._val("prenoms")
         if not (nom or prenoms):
             return messagebox.showinfo("Identité", "Il faut au moins un nom ou un prénom.", parent=self)
+        for cle in [c for c in self.e if c.endswith("_lieu")]:   # lieu nouveau : on demande où il est, avant d'enregistrer
+            t = self._val(cle)
+            if t != self.orig.get(cle, "") and cle[:-5] not in self.a_supprimer:
+                t = saisie_lieux.verifier_lieu(self, self.base, t)
+                if t is None:
+                    return
+                self.e[cle].delete(0, "end")
+                self.e[cle].insert(0, t)
         row = dict(nom=nom, prenoms=prenoms, sexe=self.vsexe.get(), surnom=self._val("surnom"),
                    note=self.note.get("1.0", "end").strip())
         if self.pid:
@@ -1990,14 +2023,14 @@ class App(tk.Tk):
             vals["union"] = next((k for k, v in unions.items() if v == fait["union_id"]), "")
         champs = [("type", "Type de renseignement", "combo_libre", self._types()),
                   ("date", "Date", "entry", None),
-                  ("lieu", "Lieu (choisis ou tape une ville)", "auto", self.m.liste_lieux),
+                  ("lieu", "Lieu (choisis ou tape une ville)", "lieu", (self.base, self.m.liste_lieux)),
                   ("adresse", "Adresse / précision", "entry", None), ("detail", "Détail", "text", None),
                   ("age", "Âge (sur l'acte)", "entry", None), ("source", "Source (où je l'ai trouvé)", "entry", None)]
         if unions:
             champs.insert(1, ("union", "Concerne le couple (mariage, divorce…)", "combo", [""] + list(unions)))
         r = Formulaire(self, f"Renseignement – {self.m.nom(pid)}", champs, vals,
                        extra="Date : tape comme tu veux, ex. 28/09/1870, 09/1870, 1870, vers 1870, avant 1901.\n"
-                             "Lieu : tape quelques lettres et choisis ; une ville nouvelle est ajoutée aux lieux.\n"
+                             "Lieu : tape quelques lettres et choisis ; pour un lieu nouveau, l'appli demande où il se trouve.\n"
                              "Type : choisis dans la liste ou tape un nouveau type ; il sera proposé ensuite pour tout le monde.").result
         if not r or not r.get("type"):
             return

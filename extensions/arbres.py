@@ -34,7 +34,7 @@ class Arbres:
 
     # ------------------------------------------------------------ données
     def court(self, lieu):
-        return (lieu or "").split(",")[0].strip()
+        return self.app.m.lieu_court(lieu)
 
     def ligne(self, lettre, f):
         if not f or not (f.get("date") or f.get("lieu")):

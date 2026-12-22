@@ -365,8 +365,8 @@ class Base:
         self._log("lieux", "upsert", code, {"id": code, "nom": nom, "type": typ, "parent_id": parent_code, "note": note})
         return code
 
-    def resoudre_lieu(self, texte):
-        """Texte tapé -> code de lieu (retrouvé, ou créé par l'analyseur de lieux de l'appli). None si vide ou « ? »."""
+    def trouver_lieu(self, texte):
+        """Texte tapé -> code d'un lieu déjà connu, sans rien créer. None si vide, inconnu, ou s'il y en a plusieurs."""
         t = re.sub(r"\s+", " ", (texte or "")).strip()
         if not t or t.strip("? ") == "":
             return None
@@ -375,12 +375,22 @@ class Base:
             if cle(n) == k:
                 return code
         seuls = [r["code"] for r in self.q("select cast(l.id as text) code, l.nom, t.libelle typ from lieux l join types_lieux t on t.id=l.type_lieu_id")
-                 if cle(r["nom"]) == k and r["typ"] != "département"]
+                 if cle(r["nom"]) == k and r["typ"] not in ("département", "numéro")]
         if len(seuls) == 1:                                 # 2) nom seul sans ambiguïté
             return seuls[0]
         al = [r["code"] for r in self.q("select cast(l.id as text) code, n.nom from lieux_noms n join lieux l on l.id=n.lieu_id") if cle(r["nom"]) == k]
         if len(al) == 1:                                    # 3) ancien nom
             return al[0]
+        return None
+
+    def resoudre_lieu(self, texte):
+        """Texte tapé -> code de lieu (retrouvé, ou créé par l'analyseur de lieux de l'appli). None si vide ou « ? »."""
+        t = re.sub(r"\s+", " ", (texte or "")).strip()
+        if not t or t.strip("? ") == "":
+            return None
+        connu = self.trouver_lieu(t)
+        if connu:
+            return connu
         if self.analyseur_lieux:                            # 4) nouveau lieu (analyse « Commune, Département, Pays »)
             return self.analyseur_lieux(self, t)
         return self.creer_lieu(t, "lieu non situé")

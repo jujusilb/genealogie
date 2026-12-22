@@ -36,6 +36,15 @@ def setup(app):
         d = ttk.Frame(pane)
         pane.add(g, weight=1)
         pane.add(d, weight=5)
+        # sur certains écrans (zoom Windows à 125 % ou plus), la partie droite prend toute la place et la liste
+        # des tables disparaît : on remet la séparation à une largeur lisible une fois la fenêtre affichée
+        def placer_separation():
+            try:
+                if pane.sashpos(0) < 250:
+                    pane.sashpos(0, 280)
+            except tk.TclError:
+                pass
+        w.after(150, placer_separation)
 
         ttk.Label(g, text="Tables et vues", font=("Segoe UI", 10, "bold"), foreground=NOIR).pack(anchor="w")
         lt = ttk.Treeview(g, columns=("n",), show="tree headings", height=30)

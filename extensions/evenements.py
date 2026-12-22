@@ -4,6 +4,7 @@ militaire, médailles, mort pour la France…). On choisit l'événement, seules
 (lieux, métiers, personnes). Cases propres à chaque événement : table faits_details ; réglables par « ⚙ Cases… ».
 Sans cette extension, l'appli garde son formulaire simple « Ajouter un renseignement »."""
 import re, json
+import saisie_lieux
 import tkinter as tk
 from tkinter import ttk, messagebox
 
@@ -185,6 +186,7 @@ class FormulaireEvenement(tk.Toplevel):
                             if r["role"] == ROLES_CASES.get(cle, lab) and r["personne_id"] in self.m.P]
                     txt = self.valeurs.get(cle) or ""
                     self.valeurs[cle] = "; ".join(noms + ([txt] if txt else []))
+        self.lieux_avant = {}                           # cases « lieu » : texte de départ
         haut = tk.Frame(self, background="#ffffff", padx=12, pady=10)
         haut.pack(fill="x")
         tk.Label(haut, text="Événement :", font=("Segoe UI", 11, "bold"), background="#ffffff", foreground="#000000").pack(side="left")
@@ -306,6 +308,9 @@ class FormulaireEvenement(tk.Toplevel):
                 else:
                     w = ttk.Entry(self.corps, width=50, font=("Segoe UI", 10))
                 w.insert(0, val)
+                if genre == "lieu":
+                    self.lieux_avant.setdefault(cle, val.strip())
+                    saisie_lieux.bouton_lieu(self.corps, w, self.base).grid(row=ligne, column=2, sticky="w", padx=(6, 0), pady=4)
                 if src:
                     Suggestions(w, src, "liste" if genre == "personnes" else "tout")
                 self.vars[cle] = w
@@ -386,6 +391,17 @@ class FormulaireEvenement(tk.Toplevel):
         if not t:
             return messagebox.showinfo("Événement", "Choisis d'abord un événement.", parent=self)
         cases = cases_du_type(t, self.m.CASES.get(t))
+        for k, lab, genre, *o in cases:                 # lieu nouveau : on demande où il est, avant d'enregistrer
+            x = (self.valeurs.get(k) or "").strip()
+            if genre == "lieu" and x != self.lieux_avant.get(k, ""):
+                x = saisie_lieux.verifier_lieu(self, self.base, x)
+                if x is None:
+                    return
+                self.valeurs[k] = x
+                w = self.vars.get(k)
+                if isinstance(w, ttk.Entry):
+                    w.delete(0, "end")
+                    w.insert(0, x)
         v = {k: (self.valeurs.get(k) or "").strip() for k, *_ in cases}
         uid, pid = None, self.pid
         if self.neutre:
