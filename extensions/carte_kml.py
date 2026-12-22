@@ -248,19 +248,21 @@ def latlon(x, y, z):
 
 
 class CarteOSM(tk.Frame):
-    """Carte OpenStreetMap : glisser pour se déplacer, molette pour zoomer, clic sur un point pour le détail.
+    """Carte OpenStreetMap : glisser pour se déplacer, molette pour zoomer, clic sur un point pour ouvrir sa bulle
+    (ce qui s'y est passé, chaque nom est un lien vers la fiche).
     Les tuiles téléchargées sont gardées dans donnees/tuiles (on ne retélécharge pas)."""
 
-    def __init__(self, master, cache, au_clic=None):
+    def __init__(self, master, cache, au_clic=None, au_lien=None):
         super().__init__(master, background="#dcdcdc")
-        self.cache, self.au_clic = cache, au_clic
+        self.cache, self.au_clic, self.au_lien = cache, au_clic, au_lien
+        self.bulle = self.point_ouvert = None
         self.cv = tk.Canvas(self, background="#e8e4dc", highlightthickness=0, cursor="fleur")
         self.cv.pack(fill="both", expand=True)
         self.z, self.cx, self.cy = 5, *monde(46.6, 2.4, 5)      # France au départ
         self.images = {}          # (z, x, y) -> PhotoImage
         self.demandees = set()
         self.file = queue.Queue()
-        self.points = []          # dict(lat, lon, couleur, n, titre, lignes)
+        self.points = []          # dict(lat, lon, couleur, n, titre, lignes, bulle)
         for _ in range(2):        # 2 téléchargements à la fois au plus (règles d'OpenStreetMap)
             threading.Thread(target=self._telecharger, daemon=True).start()
         self.cv.bind("<Configure>", lambda e: self.dessiner())
@@ -346,18 +348,98 @@ class CarteOSM(tk.Frame):
             mx, my = monde(p["lat"], p["lon"], self.z)
             sx, sy = mx - x0, my - y0
             if -20 < sx < w + 20 and -20 < sy < h + 20:
-                r = 7 if p["n"] == 1 else min(16, 8 + int(math.log2(p["n"]) * 2))
+                r = self._rayon(p)
                 tag = f"pt{k}"
+                if p is self.point_ouvert:
+                    cv.create_oval(sx - r - 4, sy - r - 4, sx + r + 4, sy + r + 4, outline=NOIR, width=2)
                 cv.create_oval(sx - r, sy - r, sx + r, sy + r, fill=p["couleur"], outline="white", width=2, tags=("pt", tag))
                 if p["n"] > 1:
                     cv.create_text(sx, sy, text=str(p["n"]), fill="white", font=("Segoe UI", 8, "bold"), tags=("pt", tag))
                 cv.tag_bind(tag, "<ButtonRelease-1>", lambda e, p=p: self._clic_point(p))
                 cv.tag_bind(tag, "<Enter>", lambda e: cv.config(cursor="hand2"))
                 cv.tag_bind(tag, "<Leave>", lambda e: cv.config(cursor="fleur"))
+        self._placer_bulle()
+
+    @staticmethod
+    def _rayon(p):
+        return 7 if p["n"] == 1 else min(16, 8 + int(math.log2(p["n"]) * 2))
+
+    # ---- bulle du point cliqué
+    def fermer_bulle(self):
+        if self.bulle:
+            self.bulle.destroy()
+        self.bulle = self.point_ouvert = None
+
+    def ouvrir_bulle(self, p):
+        """p["bulle"] : une ligne par événement, chaque ligne = [(texte, id de la personne ou None), …]"""
+        from tkinter import font as tkfont
+        self.fermer_bulle()
+        self.point_ouvert = p
+        b = self.bulle = tk.Frame(self, background="white", highlightthickness=2, highlightbackground=NOIR)
+        haut = tk.Frame(b, background="white")
+        haut.pack(fill="x")
+        tk.Button(haut, text="✕", command=lambda: (self.fermer_bulle(), self.dessiner()), relief="flat", background="white",
+                  foreground=NOIR, font=("Segoe UI", 10, "bold"), padx=6, pady=0, cursor="hand2").pack(side="right", anchor="n")
+        tk.Label(haut, text="📍 " + p["titre"], background="white", foreground=NOIR, font=("Segoe UI", 10, "bold"),
+                 anchor="w", justify="left", wraplength=380).pack(side="left", fill="x", expand=True, padx=(6, 0), pady=(3, 0))
+        police = tkfont.Font(family="Segoe UI", size=10)
+        lignes = p.get("bulle") or [[(txt, pid)] for txt, pid in p["lignes"]]
+        larg = max(police.measure("".join(x for x, _ in l)) for l in lignes) // max(1, police.measure("0")) + 3
+        larg = max(24, min(62, larg))
+        n = sum(1 + police.measure("".join(x for x, _ in l)) // (larg * police.measure("0")) for l in lignes)
+        corps = tk.Frame(b, background="white")
+        corps.pack(fill="both", expand=True, padx=6, pady=(2, 6))
+        tx = tk.Text(corps, width=larg, height=min(n, 10), wrap="word", font=police, foreground=NOIR, background="white",
+                     relief="flat", borderwidth=0, highlightthickness=0, cursor="arrow", spacing1=1, spacing3=1)
+        if n > 10:
+            sb = ttk.Scrollbar(corps, command=tx.yview)
+            tx.configure(yscrollcommand=sb.set)
+            sb.pack(side="right", fill="y")
+        tx.pack(side="left", fill="both", expand=True)
+        for i, l in enumerate(lignes):
+            if i:
+                tx.insert("end", "\n")
+            for j, (x, pid) in enumerate(l):
+                if not pid:
+                    tx.insert("end", x)
+                    continue
+                tag = f"lien{i}_{j}"
+                tx.insert("end", x, tag)
+                tx.tag_configure(tag, foreground="#00308f", underline=True)
+                tx.tag_bind(tag, "<Button-1>", lambda e, pid=pid: self.au_lien and self.au_lien(pid))
+                tx.tag_bind(tag, "<Enter>", lambda e: tx.configure(cursor="hand2"))
+                tx.tag_bind(tag, "<Leave>", lambda e: tx.configure(cursor="arrow"))
+        tx.configure(state="disabled")
+        b.update_idletasks()
+        self.dessiner()
+
+    def _placer_bulle(self):
+        """La bulle suit son point : au-dessus s'il y a la place, sinon en dessous ; cachée si le point sort de la carte."""
+        if not self.bulle:
+            return
+        p, w, h = self.point_ouvert, self.cv.winfo_width(), self.cv.winfo_height()
+        mx, my = monde(p["lat"], p["lon"], self.z)
+        sx, sy = mx - self.cx + w / 2, my - self.cy + h / 2
+        if not (0 <= sx <= w and 0 <= sy <= h):
+            self.bulle.place_forget()
+            return
+        bw, bh, ecart = self.bulle.winfo_reqwidth(), self.bulle.winfo_reqheight(), self._rayon(p) + 8
+        x = max(4, min(w - bw - 4, sx - bw / 2))
+        if sy - ecart - bh >= 4:
+            y = sy - ecart - bh
+        elif sy + ecart + bh <= h - 4:
+            y = sy + ecart
+        else:                       # pas la place : à côté du point
+            y = max(4, min(h - bh - 4, sy - bh / 2))
+            x = sx + ecart if sx + ecart + bw <= w - 4 else max(4, sx - ecart - bw)
+        self.bulle.place(x=int(x), y=int(y))
+        self.bulle.lift()
 
     def _clic_point(self, p):
         if self._glisse and self._glisse.get("bouge"):
             return
+        self._sur_point = True
+        self.ouvrir_bulle(p)
         if self.au_clic:
             self.au_clic(p)
 
@@ -386,9 +468,15 @@ class CarteOSM(tk.Frame):
         self.dessiner()
 
     def _release(self, e):
+        # clic sur la carte, à côté des points : la bulle se ferme
+        if self._glisse and not self._glisse["bouge"] and not getattr(self, "_sur_point", False) and self.bulle:
+            self.fermer_bulle()
+            self.dessiner()
+        self._sur_point = False
         self.after(10, lambda: setattr(self, "_glisse", None))
 
     def montrer(self, points, cadrer=True):
+        self.fermer_bulle()
         self.points = points
         if cadrer and points:
             self.update_idletasks()
@@ -463,11 +551,13 @@ def page_carte(app, cadre):
     zone_f.pack(fill="both", expand=True)
     pane = ttk.PanedWindow(droite, orient="vertical")
     pane.pack(fill="both", expand=True)
-    carte = CarteOSM(pane, os.path.join(app.moteur.DONNEES, "tuiles"), au_clic=lambda p: detail(p))
+    carte = CarteOSM(pane, os.path.join(app.moteur.DONNEES, "tuiles"), au_clic=lambda p: detail(p),
+                     au_lien=lambda pid: fiche(pid))
     bas = ttk.Frame(pane)
     pane.add(carte, weight=5)
     pane.add(bas, weight=1)
-    ttk.Label(bas, text="Clic sur un point : ce qui s'y est passé. Double-clic sur une ligne : aller à la fiche de la personne.",
+    ttk.Label(bas, text="Clic sur un point : ce qui s'y est passé. Clic sur un nom dans la bulle, ou double-clic sur une ligne ici : "
+                              "aller à la fiche.",
               foreground=NOIR, font=("Segoe UI", 9, "bold")).pack(anchor="w")
     lb = tk.Listbox(bas, height=6, foreground=NOIR, font=("Segoe UI", 10), activestyle="none")
     lb.pack(fill="both", expand=True)
@@ -482,11 +572,14 @@ def page_carte(app, cadre):
             lb.insert("end", "   " + txt)
             etat["pids"].append(pid)
 
+    def fiche(pid):
+        app.top.select(0)
+        app.goto_person(pid)
+
     def aller(_):
         s = lb.curselection()
         if s and etat["pids"][s[0]]:
-            app.top.select(0)
-            app.goto_person(etat["pids"][s[0]])
+            fiche(etat["pids"][s[0]])
     lb.bind("<Double-1>", aller)
 
     def grouper(choisis):
@@ -507,14 +600,20 @@ def page_carte(app, cadre):
             rs = sorted(g["rs"], key=lambda r: (r["annee"] or 9999, r["qui"]))
             b = sorted(rs[0]["branches"] & voulues or rs[0]["branches"])[0]
             lieu = rs[0]["f"].get("lieu") or g["porteur"]
-            lignes = []
+            lignes, bulle = [], []
             for r in rs:
                 f = r["f"]
+                u = app.m.U.get(f.get("union_id") or "") or {}
+                gens = [f["personne_id"]] if f.get("personne_id") else [x for x in (u.get("conjoint1_id"), u.get("conjoint2_id")) if x in app.m.P]
+                ligne = [(r["type"] + " ", None)]
+                for k, x in enumerate(gens):
+                    ligne += [("  ×  ", None)] * (k > 0) + [(app.m.nom(x), x)]
+                bulle.append(ligne + [(f"  {r['annee']}" if r["annee"] else "  (sans date)", None)])
                 pid = f.get("personne_id") or (app.m.U.get(f.get("union_id") or "", {}) or {}).get("conjoint1_id")
                 lignes.append((f"{r['qui']} — {r['type']} " + (app.fdate(f["date"]) if f.get("date") else "(sans date)")
                                + (f" — {f['detail']}" if f.get("detail") and r["type"] != "Domicile" else ""), pid))
             titre = lieu if g["exact"] else f"{lieu}   (position approximative : {g['porteur']})"
-            pts.append(dict(lat=g["lat"], lon=g["lon"], couleur=coul.get(b, "#555555"), n=len(rs), titre=titre, lignes=lignes))
+            pts.append(dict(lat=g["lat"], lon=g["lon"], couleur=coul.get(b, "#555555"), n=len(rs), titre=titre, lignes=lignes, bulle=bulle))
         return pts
 
     def maj(cadrer=False):

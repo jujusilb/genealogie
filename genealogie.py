@@ -88,7 +88,7 @@ A_IMPORTER = os.path.join(APPLI, "A_IMPORTER")
 AUTO = os.path.join(A_IMPORTER, "AUTO")  # lots de modifications déposés pendant que l'appli tourne : intégrés tout seuls
 SAUVEGARDES = os.path.join(APPLI, "SAUVEGARDES")
 SOURCE_DEFAUT = os.path.join(os.path.dirname(APPLI), "SOURCE")
-VERSION = "1.4.0"      # gros changement . nouveauté . correction : à faire monter à chaque envoi (et NOUVEAUTES.md)
+VERSION = "1.5.0"      # gros changement . nouveauté . correction : à faire monter à chaque envoi (et NOUVEAUTES.md)
 DB_PRINCIPALE = DB_PATH
 # "--base chemin.sqlite" : ouvrir une autre base (ex. la fusion de toutes les généalogies)
 if "--base" in sys.argv and sys.argv.index("--base") + 1 < len(sys.argv):

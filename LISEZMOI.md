@@ -48,7 +48,8 @@ ou des transcriptions noté dans les réglages n'existe pas sur l'ordinateur, l'
 ## Carte
 
 Page **🗺 Carte** (barre de gauche) : les lieux de vie sur une carte OpenStreetMap, filtrés par branche, années, zone
-géographique et type d'événement ; clic sur un point pour voir qui y a vécu. Le même choix s'exporte en **KML**
+géographique et type d'événement ; clic sur un point : une bulle
+liste ce qui s'y est passé, et chaque nom ouvre la fiche. Le même choix s'exporte en **KML**
 (Google Earth, Google My Maps) : menu **Exporter > Carte des lieux**. Bouton « Localiser les adresses » : positions GPS
 des rues françaises (service public adresse.data.gouv.fr).
 

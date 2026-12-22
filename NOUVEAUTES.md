@@ -3,6 +3,11 @@
 Numéro de version : **gros changement . nouveauté . correction** (exemple : 1.3.1 corrige la 1.3.0).
 La version de l'appli est écrite dans le titre de sa fenêtre.
 
+## 1.5.0 — 22/12/2026
+
+- Carte : un clic sur un point ouvre une bulle au-dessus du point, avec tous les événements du lieu (naissances, mariages,
+  domiciles…). Chaque nom est un lien vers la fiche de la personne.
+
 ## 1.4.0 — 22/12/2026
 
 - `Lancer Genealogie.bat` met l'appli à jour tout seul avant de l'ouvrir, si elle a été installée avec `git clone`.
