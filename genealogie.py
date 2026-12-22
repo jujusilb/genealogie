@@ -88,7 +88,7 @@ A_IMPORTER = os.path.join(APPLI, "A_IMPORTER")
 AUTO = os.path.join(A_IMPORTER, "AUTO")  # lots de modifications déposés pendant que l'appli tourne : intégrés tout seuls
 SAUVEGARDES = os.path.join(APPLI, "SAUVEGARDES")
 SOURCE_DEFAUT = os.path.join(os.path.dirname(APPLI), "SOURCE")
-VERSION = "1.2"
+VERSION = "1.3.0"      # gros changement . nouveauté . correction : à faire monter à chaque envoi (et NOUVEAUTES.md)
 DB_PRINCIPALE = DB_PATH
 # "--base chemin.sqlite" : ouvrir une autre base (ex. la fusion de toutes les généalogies)
 if "--base" in sys.argv and sys.argv.index("--base") + 1 < len(sys.argv):
@@ -1471,7 +1471,7 @@ class App(tk.Tk):
             self.iconbitmap(default=os.path.join(APPLI, "icone.ico"))
         except Exception:
             pass
-        self.title("Généalogie" + ("" if base_principale() else f"   –   BASE : {os.path.basename(DB_PATH)}  (pas ta base principale)"))
+        self.title(f"Généalogie v{VERSION}" + ("" if base_principale() else f"   –   BASE : {os.path.basename(DB_PATH)}  (pas ta base principale)"))
         self.geometry("1400x860")
         os.makedirs(A_IMPORTER, exist_ok=True)
         os.makedirs(AUTO, exist_ok=True)
@@ -1681,6 +1681,31 @@ class App(tk.Tk):
                     b.bind("<Enter>", lambda e, b=b: b.config(bg=NAV_SURVOL))
                     b.bind("<Leave>", lambda e, b=b: b.config(bg=NAV_FOND))
 
+    def nouveautes(self):
+        """Ce qui change à chaque version (NOUVEAUTES.md)."""
+        try:
+            with open(os.path.join(APPLI, "NOUVEAUTES.md"), encoding="utf-8") as fh:
+                lignes = fh.read().splitlines()
+        except OSError:
+            return messagebox.showinfo("Nouveautés", f"Version {VERSION}.\n(Le fichier NOUVEAUTES.md est introuvable.)")
+        w = tk.Toplevel(self)
+        w.title(f"Nouveautés – version {VERSION}")
+        w.transient(self)
+        w.geometry("860x560")
+        sb = ttk.Scrollbar(w)
+        sb.pack(side="right", fill="y")
+        t = tk.Text(w, wrap="word", font=("Segoe UI", 11), foreground="#000000", background="#ffffff", padx=14, pady=10,
+                    yscrollcommand=sb.set)
+        t.pack(fill="both", expand=True)
+        sb.config(command=t.yview)
+        t.tag_configure("titre", font=("Segoe UI", 13, "bold"), spacing1=10, spacing3=4)
+        for l in lignes:
+            titre = l.startswith("#")
+            l = l.lstrip("# ") if titre else l.replace("**", "").replace("`", "")
+            t.insert("end", ("•" + l[1:] if l.startswith("- ") else l) + "\n", "titre" if titre else ())
+        t.config(state="disabled")
+        w.bind("<Escape>", lambda e: w.destroy())
+
     def aide_rangement(self):
         messagebox.showinfo("Comment l'appli est rangée",
                             "À GAUCHE : les grandes pages, par rubrique (Mon arbre, Recherches, Références, Analyse).\n"
@@ -1743,6 +1768,8 @@ class App(tk.Tk):
         ma = tk.Menu(menu, tearoff=0)
         ma.add_command(label="Où sont mes données ?", command=self.ou_donnees)
         ma.add_command(label="Comment l'appli est rangée", command=self.aide_rangement)
+        ma.add_separator()
+        ma.add_command(label=f"Nouveautés (version {VERSION})", command=self.nouveautes)
         menu.add_cascade(label="Aide", menu=ma)
         self.config(menu=menu)
 

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Saisie d'un lieu par niveaux :
 
-    numéro | voie | lieu-dit, hôpital… | subdivision | commune | département | pays | continent
+    numéro | voie | hameau, lieu-dit, hôpital | arrondissement | commune | département | pays | continent
 
 Un lieu a toujours une échelle, et on sait dans quoi il se trouve. La première fois, on remplit ce qui est à droite ;
 ensuite, dès qu'un niveau est reconnu, tout ce qui est à droite se remplit tout seul.
@@ -17,8 +17,8 @@ from donnees import cle
 
 Suggestions = None      # donnée par genealogie.py (la petite liste sous les cases)
 
-NIVEAUX = [("numero", "Numéro", 8), ("voie", "Voie (rue, place…)", 25), ("precis", "Lieu-dit, hôpital…", 21),
-           ("subdivision", "Subdivision", 21), ("commune", "Commune", 21), ("departement", "Département", 18),
+NIVEAUX = [("numero", "Numéro", 8), ("voie", "Voie (rue, place…)", 25), ("precis", "Hameau, lieu-dit, hôpital", 23),
+           ("subdivision", "Arrondissement", 21), ("commune", "Commune", 21), ("departement", "Département", 18),
            ("pays", "Pays", 13), ("continent", "Continent", 13)]
 ORDRE = [n for n, _, _ in NIVEAUX]
 RANG = {n: k for k, n in enumerate(ORDRE)}
@@ -186,7 +186,7 @@ class Niveaux:
         if a("numero") and not a("voie"):
             return "Un numéro tout seul ne dit rien : dans quelle voie ?"
         camp = a("precis") and type_precis == "camp"
-        for n, lib in (("voie", "Cette voie"), ("precis", "Ce lieu"), ("subdivision", "Cette subdivision")):
+        for n, lib in (("voie", "Cette voie"), ("precis", "Ce lieu"), ("subdivision", "Cet arrondissement")):
             if a(n) and not a("commune") and not (camp and not a("voie") and not a("subdivision")):
                 return f"{lib} (« {v[n]} ») est dans quelle commune ?"
         if a("commune") and not a("pays"):
@@ -279,7 +279,8 @@ class FenetreLieu(tk.Toplevel):
         self.configure(background=self.FOND)
         self.result, self.niv, self.base = None, Niveaux(base), base
         self.auto = {}              # niveau rempli tout seul -> niveau qui l'a rempli
-        self.e, self.vu, self.props = {}, {}, {}
+        self.e, self.vu, self.props, self.sug = {}, {}, {}, {}
+        self.pret = False           # pas de liste ouverte toute seule à l'ouverture de la fenêtre
         lieu_id = str(lieu_id) if lieu_id else (base.trouver_lieu(texte) if texte else None)
         connu = lieu_id in self.niv.L
         v = dict(self.niv.C[lieu_id]) if connu else self.niv.depuis_texte(texte)
@@ -302,8 +303,9 @@ class FenetreLieu(tk.Toplevel):
             w.grid(row=1, column=k, sticky="ew", padx=2)
             g.columnconfigure(k, weight=larg)
             self.e[n], self.vu[n], self.props[n] = w, v.get(n) or "", self.niv.propositions(n)
-            if n != "numero":
-                Suggestions(w, lambda n=n: list(self.props[n]), largeur=420)
+            if n != "numero":                           # le numéro se tape, il n'est jamais proposé
+                self.sug[n] = Suggestions(w, lambda n=n: self._propose(n), largeur=420)
+            w.bind("<FocusIn>", lambda e, n=n: self._entre(n), add="+")
             w.bind("<<Suggestion>>", lambda e, n=n: self._choisi(n), add="+")
             w.bind("<FocusOut>", lambda e, n=n: self._quitte(n), add="+")
             w.bind("<KeyRelease>", lambda e: self._apercu(), add="+")
@@ -336,10 +338,26 @@ class FenetreLieu(tk.Toplevel):
         vide = next((n for n in ("commune", "departement", "pays", "continent") if rempli and not v.get(n)
                      and RANG[n] > RANG[rempli[0]]), rempli[0] if rempli else "commune")
         self.e[vide].focus_set()
+        self.after(400, lambda: setattr(self, "pret", True))
 
     # ---- remplissage
     def valeurs(self):
         return {n: w.get().strip() for n, w in self.e.items()}
+
+    def _propose(self, n):
+        """Les lieux connus de ce niveau qui vont avec ce qui est déjà écrit à droite."""
+        v = self.valeurs()
+        droite = {k: _cle_niv(k, v[k]) for k in ORDRE[RANG[n] + 1:] if v[k] and k not in self.auto}
+        res = [t for t, c in self.props[n].items() if all(k not in c or _cle_niv(k, c[k]) == x for k, x in droite.items())]
+        res.sort(key=cle)
+        return res
+
+    def _entre(self, n):
+        """On arrive dans une case vide : la liste s'ouvre toute seule, comme dans un formulaire."""
+        if self.pret and n in ("voie", "commune", "departement", "pays", "continent") and not self.e[n].get().strip():
+            res = self._propose(n)[:40]
+            if res:
+                self.sug[n]._montrer(res)
 
     def _mettre(self, n, t):
         self.e[n].delete(0, "end")

@@ -1,0 +1,21 @@
+# Nouveautés
+
+Numéro de version : **gros changement . nouveauté . correction** (exemple : 1.3.1 corrige la 1.3.0).
+La version de l'appli est écrite dans le titre de sa fenêtre.
+
+## 1.3.0 — 22/12/2026
+
+- Lieux saisis par niveaux : numéro, voie, hameau ou lieu-dit, arrondissement, commune, département, pays, continent.
+  Dès qu'un niveau est reconnu, tout ce qui est à droite se remplit tout seul.
+- Un lieu inconnu n'est plus créé sans rien demander : l'appli demande où il se trouve.
+- Onglet Lieux : boutons « Ajouter un lieu… » et « Situer… » (pour les lieux non situés).
+- À faire et arbres : la commune est affichée, jamais la rue ni le numéro seuls.
+- Explorateur de la base : la liste des tables ne devrait plus disparaître quand Windows agrandit l'affichage.
+- Le numéro de version est affiché dans le titre, et cette page s'ouvre par Aide > Nouveautés.
+
+## Avant la 1.3.0 (versions non numérotées)
+
+- 21/12/2026 : actes et transcriptions cherchés aussi dans `DOCUMENTS` ; le lanceur installe les modules Python.
+- 21/12/2026 : GEDZIP avec les actes recollés et les versions HD ; icône de l'appli.
+- 20/12/2026 : carte OpenStreetMap et export KML ; transcriptions rattachées aux événements ; photos dans le GEDZIP.
+- 20/12/2026 : première mise en ligne.

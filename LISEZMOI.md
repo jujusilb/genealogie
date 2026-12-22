@@ -6,6 +6,8 @@ arbres, récit de vie, visionneuse d'actes avec transcriptions, statistiques, ex
 **Ce dépôt ne contient que l'application, aucune donnée.** La base (`donnees/genealogie.sqlite`), les sauvegardes et
 les documents restent sur l'ordinateur.
 
+La version est écrite dans le titre de la fenêtre ; ce qui change à chaque version : [NOUVEAUTES.md](NOUVEAUTES.md).
+
 ## Installer
 
 1. Installer Python 3.12 ou plus récent : <https://www.python.org/downloads/> (cocher « Add Python to PATH »).

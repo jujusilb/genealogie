@@ -628,7 +628,7 @@ def setup(app):
         l1, l2 = ttk.Frame(bt), ttk.Frame(bt)
         l1.pack(fill="x")
         l2.pack(fill="x", pady=(4, 0))
-        for t, fn in (("Nouveau lieu…", nouveau), ("Modifier…", modifier), ("Situer…", situer), ("Déplacer…", deplacer),
+        for t, fn in (("➕ Ajouter un lieu…", nouveau), ("Modifier…", modifier), ("Situer…", situer), ("Déplacer…", deplacer),
                       ("Ancien nom…", anciens_noms), ("Supprimer", supprimer)):
             ttk.Button(l1, text=t, command=fn).pack(side="left", padx=2)
         for t, fn in (("Remplacer par… (doublon, mal écrit)", fusionner), ("Fusionner les graphies proches…", fusion_groupee)):
