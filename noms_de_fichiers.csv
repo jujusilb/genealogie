@@ -1,0 +1,13 @@
+mot;type de fichier;variantes acceptées;exemple
+naissance;acte de naissance;naissances;naissance DUPONT Jean 1880.jpg
+bapteme;acte de baptême;baptême, baptemes;bapteme DUPONT Jean.jpg
+mariage;acte de mariage;mariages;mariage DUPONT Jean MARTIN Marie.jpg
+deces;acte de décès;décès;deces DUPONT Jean.jpg
+sepulture;acte de sépulture (inhumation);sépulture, sepultures, inhumation;sepulture DUPONT Jean.jpg
+recensement;recensement;recensements;recensement 1926 DUPONT Jean rue Feutrier.png
+table;table décennale;tables;table decennale Paris 18 1913-1922.jpg
+matricule;fiche matricule (registre matricule du bureau de recrutement);matricules, militaire;matricule DUPONT Jean classe 1906.jpg
+livret;livret militaire (livret individuel que le soldat garde sur lui);livrets;livret DUPONT Jean 1914.jpg
+election;carte d'électeur;élection, elections;election DUPONT Jean 1925.png
+liste;liste électorale (cahier d'émargement signé au vote);listes;liste electorale Paris 18 1936 DUPONT Jean.jpg
+succession;déclaration de succession;successions;succession DUPONT Jean.jpg

@@ -3,6 +3,17 @@
 Numéro de version : **gros changement . nouveauté . correction** (exemple : 1.3.1 corrige la 1.3.0).
 La version de l'appli est écrite dans le titre de sa fenêtre.
 
+## 1.6.0 — 23/12/2026
+
+- Visionneuse : « Outils > Visionneuse d'actes > Ouvrir la visionneuse (tous les actes)… » liste tous les actes disponibles,
+  tous types confondus. On cherche par mots, on filtre par type ou « pas encore transcrits », on ouvre d'un double-clic.
+- Visionneuse : les transcriptions des documents rangés à côté du dossier des actes (ex. Archives de Paris) sont retrouvées.
+- Fiche Famille (nouvel onglet « 👪 Famille ») : les parents, les enfants et la photo du couple (ou des deux parents).
+- Nouveau type d'événement « Signalement » (taille, cheveux, yeux, nez…), relevé sur une fiche matricule, un passeport…
+- Noms de fichiers : le premier mot dit le type de document (naissance, mariage, matricule, recensement…) ; tout le reste
+  est une photo. La liste des mots est dans `noms_de_fichiers.csv`.
+- Nouvelle table « écartés » : ce qu'on a lu dans un document et choisi de ne pas mettre en base, avec la raison.
+
 ## 1.5.0 — 22/12/2026
 
 - Carte : un clic sur un point ouvre une bulle au-dessus du point, avec tous les événements du lieu (naissances, mariages,

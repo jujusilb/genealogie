@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Extension « Événements » : bouton « ➕ Ajouter un événement » avec 59 événements (communion, diplôme, service
+"""Extension « Événements » : bouton « ➕ Ajouter un événement » avec 60 événements (signalement, communion, diplôme, service
 militaire, médailles, mort pour la France…). On choisit l'événement, seules ses cases apparaissent, avec l'autocomplétion
 (lieux, métiers, personnes). Cases propres à chaque événement : table faits_details ; réglables par « ⚙ Cases… ».
 Sans cette extension, l'appli garde son formulaire simple « Ajouter un renseignement »."""
@@ -9,7 +9,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 EXTENSION = {
-    "nom": "Événements (59 types, cases selon l'événement)",
+    "nom": "Événements (60 types, cases selon l'événement)",
     "version": "1.0",
     "auteur": "Claude",
     "description": "Bouton « Ajouter un événement » : communion, diplôme, service militaire, médailles, mort pour la France… "
@@ -129,6 +129,18 @@ EVENEMENTS = [  # (rubrique, [(type, concerne_le_couple, cases)])
         ("Procès / condamnation", False, [_LE, ("tribunal", "tribunal", "texte"), ("motif", "motif", "texte"), ("peine", "peine", "texte")]),
     ]),
     ("Autres", [
+        ("Signalement", False, [("date", "le (date du document)", "date"),
+                                ("document", "relevé sur", "choix", ["fiche matricule", "passeport", "carte d'identité",
+                                                                     "laissez-passer", "registre d'écrou", "fiche de camp",
+                                                                     "dossier de naturalisation"]),
+                                ("taille", "taille", "texte"),
+                                ("cheveux", "cheveux", "choix", ["noirs", "bruns", "châtains", "châtain foncé", "châtain clair",
+                                                                 "blonds", "roux", "gris", "blancs"]),
+                                ("sourcils", "sourcils", "texte"),
+                                ("yeux", "yeux", "choix", ["noirs", "marrons", "bruns", "gris", "bleus", "verts", "roux"]),
+                                ("front", "front", "texte"), ("nez", "nez", "texte"), ("bouche", "bouche", "texte"),
+                                ("menton", "menton", "texte"), ("visage", "visage", "texte"), ("teint", "teint", "texte"),
+                                ("marques", "marques particulières", "long")]),
         ("Événement", False, [_LE, _A, _ADR]),
         ("Note", False, []),
     ]),
@@ -146,6 +158,12 @@ def cases_du_type(t, perso=None):
             cs = [tuple(x) for x in json.loads(perso)]
         except Exception:
             cs = None
+    if cs and t in EV and all(len(c) >= 2 and c[1] == c[0] and (len(c) < 3 or c[2] == "texte") for c in cs):
+        # cases créées toutes seules en enregistrant une valeur (libellé = clé) : ce n'est pas une définition faite
+        # avec « ⚙ Cases… ». On garde les cases du code, plus celles de la base qu'il n'a pas.
+        code = list(EV[t]["cases"])
+        cles_code = {c[0] for c in code}
+        cs = code + [c for c in cs if c[0] not in cles_code]
     if cs is None:
         cs = list(EV[t]["cases"]) if t in EV else [_LE, _A, _ADR]
     cles = {c[0] for c in cs}

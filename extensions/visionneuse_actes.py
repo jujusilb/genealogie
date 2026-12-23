@@ -74,6 +74,13 @@ class Chemins:
             rel = os.path.relpath(f, racine)
         except ValueError:  # autre lecteur
             rel = ".."
+        if rel.startswith(".."):  # à côté du dossier des actes (ex. SOURCE\ARCHIVES DE PARIS) : même chemin sous TRANSCRIPTIONS
+            try:
+                rel2 = os.path.relpath(f, os.path.dirname(racine))
+            except ValueError:
+                rel2 = ".."
+            if not rel2.startswith(".."):
+                rel = rel2
         if rel.startswith(".."):  # fichier hors du dossier des actes : rangé sous _AUTRES\<lecteur>\<chemin>
             d, p = os.path.splitdrive(f)
             rel = os.path.join("_AUTRES", d.replace(":", "").replace("\\", "_") or "_", p.lstrip("\\/"))
@@ -640,6 +647,155 @@ class Visionneuse(tk.Toplevel):
         self.destroy()
 
 
+
+# ------------------------------------------------------------------ liste de tous les actes
+def _sans_accents(s):
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", s or "") if unicodedata.category(c) != "Mn").lower()
+
+
+def _types_premier_mot():
+    """noms_de_fichiers.csv : premier mot du nom de fichier -> type de document (naissance, matricule…)."""
+    f = os.path.join(APPLI, "noms_de_fichiers.csv")
+    types = {}
+    try:
+        with open(f, encoding="utf-8-sig") as fh:
+            lignes = [l.rstrip("\n").split(";") for l in fh if l.strip()][1:]
+    except OSError:
+        lignes = []
+    for l in lignes:
+        if not l or not l[0].strip():
+            continue
+        typ = l[0].strip()  # le mot lui-même (naissance, matricule…) : court et lisible
+        types[_sans_accents(l[0].strip())] = typ
+        if len(l) > 2:
+            for v in l[2].split(","):
+                if v.strip():
+                    types[_sans_accents(v.strip()).split()[0]] = typ
+    return types
+
+
+def _premier_mot(nom):
+    m = re.split(r"[\s_\-.()]+", _sans_accents(os.path.splitext(nom)[0]).strip())
+    return m[0] if m else ""
+
+
+class ListeActes(tk.Toplevel):
+    """Tous les actes disponibles (dossier des actes + Archives de Paris), tous types confondus :
+    on filtre, on choisit, la visionneuse s'ouvre sur l'acte (les flèches passent aux actes de la liste)."""
+
+    def __init__(self, ext):
+        super().__init__(ext.app)
+        self.ext = ext
+        self.title("Ouvrir un acte dans la visionneuse")
+        self.geometry("1150x700")
+        self.configure(bg=BLANC)
+        self.types = _types_premier_mot()
+        haut = tk.Frame(self, bg=BLANC)
+        haut.pack(fill="x", padx=8, pady=6)
+        tk.Label(haut, text="Chercher :", bg=BLANC, fg=NOIR).pack(side="left")
+        self.q = tk.StringVar()
+        e = tk.Entry(haut, textvariable=self.q, width=40, fg=NOIR, bg=BLANC)
+        e.pack(side="left", padx=4)
+        e.focus_set()
+        tk.Label(haut, text="  Type :", bg=BLANC, fg=NOIR).pack(side="left")
+        self.typ = tk.StringVar(value="tous les actes")
+        self.cb = ttk.Combobox(haut, textvariable=self.typ, state="readonly", width=28)
+        self.cb.pack(side="left", padx=4)
+        self.non_tr = tk.BooleanVar(value=False)
+        tk.Checkbutton(haut, text="pas encore transcrits seulement", variable=self.non_tr, bg=BLANC, fg=NOIR,
+                       selectcolor=BLANC, command=self.remplir).pack(side="left", padx=8)
+        self.compte = tk.Label(haut, text="", bg=BLANC, fg=NOIR)
+        self.compte.pack(side="right")
+        cadre = tk.Frame(self)
+        cadre.pack(fill="both", expand=True, padx=8)
+        cols = ("type", "nom", "dossier", "tr")
+        self.tv = ttk.Treeview(cadre, columns=cols, show="headings", selectmode="browse")
+        for c, t, w in (("type", "Type", 150), ("nom", "Fichier", 430), ("dossier", "Dossier", 430), ("tr", "Transcrit", 80)):
+            self.tv.heading(c, text=t, command=lambda c=c: self.trier(c))
+            self.tv.column(c, width=w, anchor="w" if c != "tr" else "center")
+        sb = ttk.Scrollbar(cadre, orient="vertical", command=self.tv.yview)
+        self.tv.configure(yscrollcommand=sb.set)
+        self.tv.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        bas = tk.Frame(self, bg=BLANC)
+        bas.pack(fill="x", padx=8, pady=6)
+        ttk.Button(bas, text="👁 Ouvrir dans la visionneuse", command=self.ouvrir).pack(side="left")
+        ttk.Button(bas, text="📂 Montrer dans l'explorateur", command=self.explorer).pack(side="left", padx=6)
+        ttk.Button(bas, text="Fermer", command=self.destroy).pack(side="right")
+        self.tv.bind("<Double-1>", lambda e: self.ouvrir())
+        self.tv.bind("<Return>", lambda e: self.ouvrir())
+        self.q.trace_add("write", lambda *a: self.remplir())
+        self.cb.bind("<<ComboboxSelected>>", lambda e: self.remplir())
+        self.tri = ("type", False)
+        self.charger()
+
+    def charger(self):
+        racine = self.ext.ch.actes()
+        racines = [racine]
+        adp = os.path.join(os.path.dirname(racine), "ARCHIVES DE PARIS")
+        if os.path.isdir(adp) and os.path.normcase(adp) != os.path.normcase(racine):
+            racines.append(adp)
+        self.lignes = []
+        for r in racines:
+            for d, dirs, fs in os.walk(r):
+                dirs[:] = [x for x in dirs if not x.startswith("_") and "DOUBLON" not in x.upper()]
+                for f in fs:
+                    if not f.lower().endswith(EXT_ACTES):
+                        continue
+                    chemin = os.path.join(d, f)
+                    if os.path.normcase(r) == os.path.normcase(adp if len(racines) > 1 else ""):
+                        typ = "Archives de Paris"
+                    else:
+                        typ = self.types.get(_premier_mot(f)) or self.types.get(_premier_mot(os.path.basename(d))) or "photo / autre"
+                    self.lignes.append(dict(f=chemin, type=typ, nom=f, dossier=os.path.relpath(d, os.path.dirname(racine)),
+                                            tr="✓" if self.ext.ch.a_transcription(chemin) else ""))
+        types = sorted({l["type"] for l in self.lignes} - {"photo / autre", "Archives de Paris"})
+        self.cb["values"] = ["tous les actes"] + types + ["Archives de Paris", "photo / autre", "tout (photos comprises)"]
+        self.remplir()
+
+    def visibles(self):
+        mots = _sans_accents(self.q.get()).split()
+        t = self.typ.get()
+        out = []
+        for l in self.lignes:
+            if t == "tous les actes" and l["type"] == "photo / autre":
+                continue
+            if t not in ("tous les actes", "tout (photos comprises)") and l["type"] != t:
+                continue
+            if self.non_tr.get() and l["tr"]:
+                continue
+            h = _sans_accents(l["nom"] + " " + l["dossier"] + " " + l["type"])
+            if all(m in h for m in mots):
+                out.append(l)
+        c, inv = self.tri
+        out.sort(key=lambda l: (_sans_accents(l[c]), _sans_accents(l["nom"])), reverse=inv)
+        return out
+
+    def remplir(self):
+        self.tv.delete(*self.tv.get_children())
+        self.vis = self.visibles()
+        for i, l in enumerate(self.vis):
+            self.tv.insert("", "end", iid=str(i), values=(l["type"], l["nom"], l["dossier"], l["tr"]))
+        n_tr = sum(1 for l in self.vis if l["tr"])
+        self.compte.config(text=f"{len(self.vis)} fichier(s) — {n_tr} transcrit(s)")
+
+    def trier(self, c):
+        self.tri = (c, not self.tri[1]) if self.tri[0] == c else (c, False)
+        self.remplir()
+
+    def ouvrir(self):
+        s = self.tv.selection()
+        if not s:
+            return
+        i = int(s[0])
+        self.ext.voir([l["f"] for l in self.vis], i, self.vis[i]["nom"])
+
+    def explorer(self):
+        s = self.tv.selection()
+        if s:
+            subprocess.Popen(["explorer", "/select,", os.path.normpath(self.vis[int(s[0])]["f"])])
+
 # ------------------------------------------------------------------ branchement
 class Ext:
     def __init__(self, app):
@@ -660,6 +816,13 @@ class Ext:
             self.win = Visionneuse(self)
         self.win.montrer(fichiers, index, titre, transcription, boutons)
         return self.win
+
+    def liste(self):
+        """Fenêtre de choix parmi tous les actes disponibles."""
+        if getattr(self, "fen_liste", None) is not None and self.fen_liste.winfo_exists():
+            self.fen_liste.lift()
+            return
+        self.fen_liste = ListeActes(self)
 
     def ouvrir_un(self):
         f = filedialog.askopenfilenames(title="Afficher un ou plusieurs actes", initialdir=self.ch.actes())
@@ -708,6 +871,7 @@ def setup(app):
     app.on("transcription_changee", lambda f: synchro(force=True))
     app.synchroniser_transcriptions = lambda: synchro(force=True, dire=True)
     app.synchroniser_transcriptions_silencieux = lambda: synchro(force=True)
+    app.add_menu_command("Visionneuse : ouvrir la visionneuse (tous les actes)…", ext.liste)
     app.add_menu_command("Visionneuse : remettre les transcriptions en base", app.synchroniser_transcriptions)
     app.add_menu_command("Visionneuse : afficher un acte…", ext.ouvrir_un)
     app.add_menu_command("Visionneuse : ouvrir le dossier des transcriptions", ext.dossier)

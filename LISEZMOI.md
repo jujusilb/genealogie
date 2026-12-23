@@ -59,6 +59,17 @@ La première fois que tu lis un récit à voix haute, l'appli propose de téléc
 ([Piper](https://github.com/rhasspy/piper) : Siwis, femme, et Tom, homme ; environ 150 Mo, une seule fois). Si tu
 refuses, c'est la voix de Windows qui lit. Pour les télécharger plus tard : menu **Outils > Récit : télécharger les voix**.
 
+## Fiche Famille et noms de fichiers
+
+- Onglet **👪 Famille** sur la fiche d'une personne : on choisit le couple (une de ses unions, ou ses parents).
+  On y voit la photo du couple (ou, à défaut, les portraits des deux parents), les événements du couple,
+  le père, la mère et les enfants ; un clic sur un nom ouvre sa fiche.
+- Photo du couple trouvée toute seule si le nom du fichier nomme les deux conjoints, ou si elle est rangée dans un
+  dossier « UNION » ; sinon bouton « ➕ Ajouter une photo du couple… ». Clic sur la photo : choisir la principale ⭐
+  ou en écarter une ✘.
+- **Le premier mot du nom de fichier décide** si c'est un document ou une photo : la liste des mots est dans
+  `noms_de_fichiers.csv` (naissance, mariage, décès, recensement, matricule, livret, table…). Tout le reste est une photo.
+
 ## Extensions
 
 Tout ce qui n'est pas le moteur (`genealogie.py`, `donnees.py`, `schema.sql`) est une extension retirable dans

@@ -319,6 +319,20 @@ CREATE TABLE sepultures_fichiers (       -- photos de la tombe (remplace la colo
 -- ---------------------------------------------------------------------
 -- 7. TECHNIQUE
 -- ---------------------------------------------------------------------
+CREATE TABLE ecartes (                   -- ce qu'on a lu dans un document et choisi de NE PAS mettre en base, avec la raison
+    id          INTEGER PRIMARY KEY,
+    quoi        TEXT NOT NULL,           -- ce qui est écarté (« Auguste MÜNCH, sellier, 270 faubourg Saint-Martin »)
+    genre       TEXT,                    -- adresse, personne, événement, document…
+    raison      TEXT NOT NULL,           -- pourquoi (« témoin hors famille », « homonyme », « bureau, pas un domicile »…)
+    date_doc    TEXT,                    -- date du document, telle qu'écrite
+    personne_id INTEGER REFERENCES personnes(id) ON DELETE SET NULL,   -- personne de la famille concernée, s'il y en a une
+    source_id   INTEGER REFERENCES sources(id)   ON DELETE SET NULL,
+    acte_id     INTEGER REFERENCES actes(id)     ON DELETE SET NULL,
+    fichier     TEXT,                    -- transcription ou image d'où vient l'information
+    ecarte_le   TEXT,                    -- date de la décision
+    note        TEXT
+);
+
 CREATE TABLE reglages (cle TEXT PRIMARY KEY, valeur TEXT);
 
 CREATE TABLE journal (                   -- historique des modifications et synchro entre machines

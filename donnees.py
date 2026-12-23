@@ -244,10 +244,19 @@ class Base:
                                    "hameau / lieu-dit", "établissement", "hôpital", "cimetière", "camp", "lieu non situé"]):
                 self.con.execute("insert into types_lieux(libelle, ordre) values (?,?)", [t, k])
             self.con.commit()
+        self._migrer()
         self.alerte = None   # fonction(titre, message) fournie par l'appli (date illisible…)
         self._cache = {}
         if not self.get_setting("machine"):
             self.set_setting("machine", socket.gethostname())
+
+    def _migrer(self):
+        """Tables ajoutées au schéma après la création de la base : créées si elles manquent."""
+        if not self.con.execute("select 1 from sqlite_master where type='table' and name='ecartes'").fetchone():
+            sql = open(SCHEMA_SQL, encoding="utf-8").read()
+            debut = sql.index("CREATE TABLE ecartes")
+            self.con.executescript(sql[debut:sql.index(");", debut) + 2])
+            self.con.commit()
 
     # ---------------------------------------------------------------- outils
     def q(self, sql, params=None):
@@ -554,6 +563,12 @@ class Base:
         return self.q(f"""select cast(af.id as text) id, cast(a.id as text) acte_id, af.fichier, af.fichier_texte, af.ordre
             from actes_fichiers af join actes a on a.id=af.acte_id {w}""", a)
 
+    def _lire_ecartes(self, code=None):
+        w, a = self._w(code, "e")
+        return self.q(f"""select cast(e.id as text) id, e.quoi, coalesce(e.genre,'') genre, e.raison, coalesce(e.date_doc,'') date_doc,
+            cast(e.personne_id as text) personne_id, cast(e.source_id as text) source_id, cast(e.acte_id as text) acte_id,
+            coalesce(e.fichier,'') fichier, coalesce(e.ecarte_le,'') ecarte_le, coalesce(e.note,'') note from ecartes e {w}""", a)
+
     # ---------------------------------------------------------------- ÉCRITURE logique
     def upsert(self, tbl, row, log=True):
         row = dict(row)
@@ -640,7 +655,7 @@ class Base:
 
     def delete(self, tbl, rid, log=True):
         if tbl in ("personnes", "unions", "faits", "lieux", "sources", "actes", "sepultures", "participations",
-                   "lieux_noms", "actes_fichiers", "faits_sources"):
+                   "lieux_noms", "actes_fichiers", "faits_sources", "ecartes"):
             phys = {"faits_sources": "faits_sources"}.get(tbl, tbl)
             self.con.execute(f"delete from {phys} where id=?", [rid])
         elif tbl == "faits_details":
@@ -1073,6 +1088,20 @@ class Base:
             i = self.con.execute(f"insert into sources({','.join(champs)}) values ({','.join('?' * len(champs))})", list(champs.values())).lastrowid
         elif champs:
             self.con.execute(f"update sources set {', '.join(k + '=?' for k in champs)} where id=?", list(champs.values()) + [i])
+        return i
+
+    def _ecrire_ecartes(self, code, r):
+        i = self.id_de("ecartes", code)
+        champs = {k: (r[k] or None) for k in ("quoi", "genre", "raison", "date_doc", "fichier", "ecarte_le", "note") if k in r}
+        for k, t in (("personne_id", "personnes"), ("source_id", "sources"), ("acte_id", "actes")):
+            if k in r:
+                champs[k] = self.id_de(t, r[k])
+        if i is None:
+            champs.setdefault("quoi", "?")
+            champs.setdefault("raison", "?")
+            i = self.con.execute(f"insert into ecartes({','.join(champs)}) values ({','.join('?' * len(champs))})", list(champs.values())).lastrowid
+        elif champs:
+            self.con.execute(f"update ecartes set {', '.join(k + '=?' for k in champs)} where id=?", list(champs.values()) + [i])
         return i
 
     def _ecrire_actes(self, code, r):

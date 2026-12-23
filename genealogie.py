@@ -88,7 +88,7 @@ A_IMPORTER = os.path.join(APPLI, "A_IMPORTER")
 AUTO = os.path.join(A_IMPORTER, "AUTO")  # lots de modifications déposés pendant que l'appli tourne : intégrés tout seuls
 SAUVEGARDES = os.path.join(APPLI, "SAUVEGARDES")
 SOURCE_DEFAUT = os.path.join(os.path.dirname(APPLI), "SOURCE")
-VERSION = "1.5.0"      # gros changement . nouveauté . correction : à faire monter à chaque envoi (et NOUVEAUTES.md)
+VERSION = "1.6.0"      # gros changement . nouveauté . correction : à faire monter à chaque envoi (et NOUVEAUTES.md)
 DB_PRINCIPALE = DB_PATH
 # "--base chemin.sqlite" : ouvrir une autre base (ex. la fusion de toutes les généalogies)
 if "--base" in sys.argv and sys.argv.index("--base") + 1 < len(sys.argv):
@@ -144,7 +144,8 @@ def details_txt(f, sauf=()):
     for k, v in (f.get("details") or {}).items():
         if not v or k in sauf:
             continue
-        lab = perso.get(k) or LIBELLES_CASES.get(f["type"], {}).get(k) or k.replace("_", " ")
+        lab = perso.get(k) if perso.get(k) not in (None, "", k) else None  # libellé = clé : case créée toute seule
+        lab = lab or LIBELLES_CASES.get(f["type"], {}).get(k) or k.replace("_", " ")
         out.append(lab if v == "oui" else f"{lab} : {fdate(v) if k == 'fin' else v}")
     return " ; ".join(out)
 
@@ -182,6 +183,8 @@ TABLES["sepultures"] = TABLES["sepultures"] + ["lieu_id"]
 # emplacement précis de la tombe (pour la retrouver sur place)
 COLS_TOMBE = ["allee", "colonne", "case_urne", "latitude", "longitude", "reperes"]
 TABLES["sepultures"] = TABLES["sepultures"] + COLS_TOMBE
+# ce qu'on a lu et choisi de ne pas mettre en base (témoins hors famille, homonymes, bureaux…), avec la raison
+TABLES["ecartes"] = ["id", "quoi", "genre", "raison", "date_doc", "personne_id", "source_id", "acte_id", "fichier", "ecarte_le", "note"]
 
 
 def sexe_heredis(v):

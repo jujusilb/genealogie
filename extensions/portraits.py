@@ -41,6 +41,39 @@ ACTES_MOTS = {"ACTE", "ACTES", "NAISSANCE", "NAISSANCES", "MARIAGE", "MARIAGES",
               "TRANSCRIPTION", "POMPE", "FUNEBRE", "ARCHIVES", "RECHERCHES", "CORRESPONDANCE", "SHOAH", "CNI",
               "IDENTITE", "PREFECTURE", "RECENCEMENT", "SUCCESSION", "LISTE", "ETAT", "SERVICES", "SEPTULTURE",
               "JUDICIAIRE", "CIVIL"}
+# règle du premier mot (22/12/2026) : un fichier est un document, et non une photo, seulement si son nom
+# COMMENCE par un de ces mots (naissance, baptême, mariage, décès, sépulture = actes ; recensement ;
+# matricule militaire ; table décennale). Tout le reste est une photo.
+# La liste des mots est dans APPLI/noms_de_fichiers.csv (colonnes : mot ; type de fichier ; variantes acceptées ;
+# exemple), modifiable dans Excel. Si le fichier manque, on garde la liste ci-dessous.
+DOCS_PREMIER_MOT = {"NAISSANCE", "NAISSANCES", "BAPTEME", "BAPTEMES", "MARIAGE", "MARIAGES", "DECES", "SEPULTURE",
+                    "SEPULTURES", "INHUMATION", "RECENSEMENT", "RECENSEMENTS", "MATRICULE", "MATRICULES", "MILITAIRE",
+                    "LIVRET", "LIVRETS", "TABLE", "TABLES", "ELECTION", "ELECTIONS", "LISTE", "LISTES", "SUCCESSION",
+                    "SUCCESSIONS"}
+FAUTES_CONNUES = {"SEPTULTURE", "RECENCEMENT", "RECENSSEMENT", "ELECTIION", "DACES"}  # fautes déjà dans les noms
+
+
+def _charger_mots():
+    f = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "noms_de_fichiers.csv")
+    try:
+        with open(f, encoding="utf-8-sig") as fh:
+            lignes = [l.rstrip("\n").split(";") for l in fh if l.strip()][1:]
+    except OSError:
+        return DOCS_PREMIER_MOT | FAUTES_CONNUES
+    mots = set(FAUTES_CONNUES)
+    for l in lignes:
+        mots.update(norm(l[0]))
+        if len(l) > 2:
+            for v in l[2].split(","):
+                mots.update(norm(v)[:1])
+    return mots or (DOCS_PREMIER_MOT | FAUTES_CONNUES)
+
+
+def est_document(nom_fichier):
+    m = norm(os.path.splitext(os.path.basename(nom_fichier))[0])
+    return bool(m) and m[0] in MOTS_DOCUMENTS
+
+
 MOTS_VIDES = {"ET", "DE", "DU", "LA", "LE", "LES", "SON", "SA", "SES", "EN", "A", "AU", "FILS", "FILLE", "FRERE", "SOEUR",
               "PERE", "MERE", "ENFANT", "PHOTO", "GEMINI", "SI", "LOL", "C", "EST", "BIEN", "D", "L", "GRAND", "MAMAN", "PAPA"}
 
@@ -54,6 +87,9 @@ def proche(a, b):
     if a == b:
         return True
     return len(a) >= 5 and len(b) >= 5 and difflib.SequenceMatcher(None, a, b).ratio() >= 0.85
+
+
+MOTS_DOCUMENTS = _charger_mots()
 
 
 class Ext:
@@ -146,7 +182,7 @@ class Ext:
                 for f in fn:
                     if not f.lower().endswith(IMG_EXT):
                         continue
-                    if any(t in ACTES_MOTS for t in norm(os.path.splitext(f)[0])):
+                    if est_document(f):
                         continue
                     garde = qui(mots(os.path.splitext(f)[0]))
                     for pid, sc in garde:
