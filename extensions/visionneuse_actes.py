@@ -711,8 +711,9 @@ class ListeActes(tk.Toplevel):
         cadre.pack(fill="both", expand=True, padx=8)
         cols = ("type", "nom", "dossier", "tr")
         self.tv = ttk.Treeview(cadre, columns=cols, show="headings", selectmode="browse")
+        self.titres = {"type": "Type", "nom": "Fichier", "dossier": "Dossier", "tr": "Transcrit"}
         for c, t, w in (("type", "Type", 150), ("nom", "Fichier", 430), ("dossier", "Dossier", 430), ("tr", "Transcrit", 80)):
-            self.tv.heading(c, text=t, command=lambda c=c: self.trier(c))
+            self.tv.heading(c, text=t, command=lambda c=c: self.trier(c))  # toutes les colonnes se trient
             self.tv.column(c, width=w, anchor="w" if c != "tr" else "center")
         sb = ttk.Scrollbar(cadre, orient="vertical", command=self.tv.yview)
         self.tv.configure(yscrollcommand=sb.set)
@@ -728,6 +729,7 @@ class ListeActes(tk.Toplevel):
         self.q.trace_add("write", lambda *a: self.remplir())
         self.cb.bind("<<ComboboxSelected>>", lambda e: self.remplir())
         self.tri = ("type", False)
+        self.tv.heading("type", text="Type ▲")
         self.charger()
 
     def charger(self):
@@ -769,7 +771,11 @@ class ListeActes(tk.Toplevel):
             if all(m in h for m in mots):
                 out.append(l)
         c, inv = self.tri
-        out.sort(key=lambda l: (_sans_accents(l[c]), _sans_accents(l["nom"])), reverse=inv)
+        if c == "tr":  # « Transcrit » : les transcrits d'abord (au 1er clic), puis par type et nom
+            cle = lambda l: ("0" if l["tr"] else "1", _sans_accents(l["type"]), _sans_accents(l["nom"]))
+        else:
+            cle = lambda l: (_sans_accents(l[c]), _sans_accents(l["nom"]))
+        out.sort(key=cle, reverse=inv)
         return out
 
     def remplir(self):
@@ -782,6 +788,8 @@ class ListeActes(tk.Toplevel):
 
     def trier(self, c):
         self.tri = (c, not self.tri[1]) if self.tri[0] == c else (c, False)
+        for k, t in self.titres.items():  # flèche sur la colonne triée
+            self.tv.heading(k, text=t + ((" ▼" if self.tri[1] else " ▲") if k == self.tri[0] else ""))
         self.remplir()
 
     def ouvrir(self):

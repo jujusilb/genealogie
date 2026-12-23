@@ -3,6 +3,11 @@
 Numéro de version : **gros changement . nouveauté . correction** (exemple : 1.3.1 corrige la 1.3.0).
 La version de l'appli est écrite dans le titre de sa fenêtre.
 
+## 1.6.1 — 23/12/2026
+
+- Visionneuse, liste « tous les actes » : toutes les colonnes se trient d'un clic sur leur en-tête (re-clic : ordre inverse),
+  avec une flèche ▲ ▼ sur la colonne triée. Un clic sur « Transcrit » met les actes transcrits en premier.
+
 ## 1.6.0 — 23/12/2026
 
 - Visionneuse : « Outils > Visionneuse d'actes > Ouvrir la visionneuse (tous les actes)… » liste tous les actes disponibles,
