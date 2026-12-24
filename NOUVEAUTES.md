@@ -3,6 +3,12 @@
 Numéro de version : **gros changement . nouveauté . correction** (exemple : 1.3.1 corrige la 1.3.0).
 La version de l'appli est écrite dans le titre de sa fenêtre.
 
+## 1.6.2 — 24/12/2026
+
+- « À faire » et onglet « Actes (fichiers) » : un fichier qui a « HD » dans son nom compte comme haute résolution, quelle que
+  soit sa taille (les originaux de certaines archives départementales font moins de 2500 pixels). Il sort de la liste
+  « à re-télécharger ».
+
 ## 1.6.1 — 23/12/2026
 
 - Visionneuse, liste « tous les actes » : toutes les colonnes se trient d'un clic sur leur en-tête (re-clic : ordre inverse),

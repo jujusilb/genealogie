@@ -68,6 +68,12 @@ def img_size(f):
     return _dim[f]
 
 
+def est_hd(f):
+    """Le fichier est marqué « HD » dans son nom (ex. « naissance DUPONT Jean HD … ») : version haute résolution,
+    quelle que soit sa taille (les originaux de certaines archives font moins de 2500 pixels)."""
+    return "HD" in norm(os.path.splitext(os.path.basename(f))[0])
+
+
 # ------------------------------------------------------------------ moteur (sans interface)
 class Inventaire:
     def __init__(self, root, people):
@@ -267,7 +273,7 @@ class Ext:
             hd = int(self.hd.get())
         except Exception:
             hd = 2500
-        if dims and max(dims) >= hd:
+        if (dims and max(dims) >= hd) or any(est_hd(f) for g in groups for f in g["files"]):
             return "HD"
         return "capture" if dims else "document"
 
@@ -310,7 +316,7 @@ class Ext:
             for g in self.inv.files[pid][t]:
                 for f in g["files"]:
                     d = img_size(f)
-                    q = "document" if not d else ("HD" if max(d) >= int(self.hd.get() or 2500) else "capture ?")
+                    q = "document" if not d else ("HD" if max(d) >= int(self.hd.get() or 2500) or est_hd(f) else "capture ?")
                     lb.insert("", "end", values=(os.path.relpath(f, self.inv.root) + ("   (à vérifier)" if g["doubt"] else ""),
                                                  f"{d[0]}×{d[1]}" if d else "", q,
                                                  "📝 oui" if getattr(self.app, "a_transcription", lambda f: False)(f) else ""),

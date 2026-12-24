@@ -188,8 +188,10 @@ class AFaire:
                 dims = [size(f) for f in imgs] if size else []
                 dims = [x for x in dims if x]
                 mx = max((max(x) for x in dims), default=0)
-                if mx >= hd:
-                    continue  # on a déjà une version en haute résolution
+                marque = any("HD" in re.sub(r"[^A-Z0-9 ]", " ", unicodedata.normalize("NFKD", os.path.splitext(os.path.basename(f))[0])
+                                             .encode("ascii", "ignore").decode().upper()).split() for f in imgs)
+                if mx >= hd or marque:
+                    continue  # on a déjà une version en haute résolution (assez grande, ou marquée « HD » dans son nom)
                 f = self.lieu_date(pid, t)
                 quand = " ".join(x for x in (self.app.fdate(f["date"]) if f else "", ("à " + self.app.m.lieu_court(f["lieu"])) if f and f["lieu"] else "") if x)
                 out.append(dict(pid=pid, t=t, acte=ACT[t], parties=len(imgs), taille=mx, quand=quand, lieu=f["lieu"] if f else "",
