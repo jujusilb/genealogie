@@ -3,6 +3,11 @@
 Numéro de version : **gros changement . nouveauté . correction** (exemple : 1.3.1 corrige la 1.3.0).
 La version de l'appli est écrite dans le titre de sa fenêtre.
 
+## 1.6.3 — 26/12/2026
+
+- Inventaire des actes : les nombres d'une cote d'archives dans le nom d'un fichier (« 0005 », « 35292 »…) ne sont plus pris
+  pour des années. Un fichier HD n'est plus rattaché par erreur à un homonyme (père et fils du même prénom, par exemple).
+
 ## 1.6.2 — 24/12/2026
 
 - « À faire » et onglet « Actes (fichiers) » : un fichier qui a « HD » dans son nom compte comme haute résolution, quelle que

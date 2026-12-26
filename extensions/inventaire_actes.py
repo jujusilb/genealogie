@@ -161,7 +161,7 @@ class Inventaire:
         assigned = set()
         for (typ, toks, sp), files in self.segs.items():
             t2 = list(toks[1:])
-            yrs = [int(t) for t in t2 if t.isdigit() and len(t) == 4]
+            yrs = [int(t) for t in t2 if t.isdigit() and len(t) == 4 and 1500 <= int(t) <= 2100]  # pas les cotes d archives (0005, 2245…)
             groups = {}
             for p in self.people:
                 s = self.score(p, t2, typ, yrs)
