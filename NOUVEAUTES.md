@@ -3,6 +3,12 @@
 Numéro de version : **gros changement . nouveauté . correction** (exemple : 1.3.1 corrige la 1.3.0).
 La version de l'appli est écrite dans le titre de sa fenêtre.
 
+## 1.6.4 — 27/12/2026
+
+- « À faire » : un fichier « … HD … » posé dans le même dossier qu'une capture compte comme sa version haute résolution,
+  si son nom commence pareil (même type d'acte, même nom, même prénom). Exemple : « deces DUPOND Jean HD » pour
+  « deces DUPOND Jean 1 », mais pas pour « deces DUPUIS Marc » ni pour « naissance DUPOND Jean ».
+
 ## 1.6.3 — 26/12/2026
 
 - Inventaire des actes : les nombres d'une cote d'archives dans le nom d'un fichier (« 0005 », « 35292 »…) ne sont plus pris

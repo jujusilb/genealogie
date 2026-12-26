@@ -163,6 +163,41 @@ class AFaire:
             f = m.premier(pid, *TYPES[t])
         return f
 
+    @staticmethod
+    def _mots(nom):
+        return re.sub(r"[^A-Z0-9 ]", " ", unicodedata.normalize("NFKD", os.path.splitext(os.path.basename(nom))[0])
+                      .encode("ascii", "ignore").decode().upper()).split()
+
+    def hd_a_cote(self, imgs, dossiers):
+        """Un fichier « … HD … » posé dans le même dossier qu'une capture, et dont le nom commence pareil
+        (même type, même nom, même prénom : « deces DUPOND Jean HD » pour « deces DUPOND Jean 1 »), compte comme sa version HD."""
+        bases = []
+        for f in imgs:
+            m = self._mots(f)
+            while m and (m[-1].isdigit() or m[-1] in ("RECOLLE", "BIS")):
+                m.pop()
+            if len(m) >= 3:
+                bases.append(m)
+        for d in dossiers:
+            try:
+                noms = os.listdir(d)
+            except OSError:
+                continue
+            for n in noms:
+                if not n.lower().endswith(IMG):
+                    continue
+                m = self._mots(n)
+                if "HD" not in m:
+                    continue
+                avant = m[:m.index("HD")]
+                if len(avant) < 3:
+                    continue
+                for b in bases:
+                    k = min(len(b), len(avant))
+                    if k >= 3 and b[:k] == avant[:k]:
+                        return True
+        return False
+
     def liste_captures(self):
         e = self.inv()
         if not e:
@@ -190,7 +225,7 @@ class AFaire:
                 mx = max((max(x) for x in dims), default=0)
                 marque = any("HD" in re.sub(r"[^A-Z0-9 ]", " ", unicodedata.normalize("NFKD", os.path.splitext(os.path.basename(f))[0])
                                              .encode("ascii", "ignore").decode().upper()).split() for f in imgs)
-                if mx >= hd or marque:
+                if mx >= hd or marque or self.hd_a_cote(imgs, dossiers):
                     continue  # on a déjà une version en haute résolution (assez grande, ou marquée « HD » dans son nom)
                 f = self.lieu_date(pid, t)
                 quand = " ".join(x for x in (self.app.fdate(f["date"]) if f else "", ("à " + self.app.m.lieu_court(f["lieu"])) if f and f["lieu"] else "") if x)
