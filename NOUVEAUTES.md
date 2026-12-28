@@ -3,6 +3,13 @@
 Numéro de version : **gros changement . nouveauté . correction** (exemple : 1.3.1 corrige la 1.3.0).
 La version de l'appli est écrite dans le titre de sa fenêtre.
 
+## 1.7.1 — 28/12/2026
+
+- Onglet « Écartés » plus lisible : boutons de catégorie au-dessus de la liste (Tout, Personnes, Adresses, Documents,
+  Orthographe, avec leur nombre), une ligne sur deux sur fond bleu clair, et une fiche en blocs séparés par un bandeau
+  (Ce qu'on sait, Pourquoi il est écarté, Note, Repères, Dans la base, Le document, Transcription), chaque bouton dans
+  le bloc qu'il concerne. La transcription a son propre fond.
+
 ## 1.7.0 — 28/12/2026
 
 - Nouvelle extension « Écartés » (grand onglet « 🚫 Écartés », rubrique RECHERCHES) : la liste de tout ce qui a été écarté

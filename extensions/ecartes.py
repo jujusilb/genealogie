@@ -17,7 +17,7 @@ from tkinter import ttk, messagebox
 
 EXTENSION = {
     "nom": "Écartés",
-    "version": "1.0",
+    "version": "1.1",
     "auteur": "Claude",
     "description": "Liste des écartés (homonymes, personnes citées…) avec une fiche de ce qu'on sait d'eux.",
 }
@@ -37,8 +37,39 @@ def noms_en_capitales(texte):
     return {sans_accent(m) for m in mots} - MOTS_VIDES
 
 
+CATEGORIES = (("tout", "Tout"), ("personnes", "Personnes"), ("adresses", "Adresses"),
+              ("documents", "Documents"), ("orthographe", "Orthographe"))
+ZEBRE = "#E8EEF4"      # une ligne sur deux (texte noir : reste lisible)
+BANDEAU = "#C9D6E3"    # fond des titres de bloc dans la fiche
+FOND_ACTE = "#F3F1E6"  # fond de la transcription
+
+
+def categorie(genre):
+    g = sans_accent(genre or "").lower()
+    if g.startswith("adresse"):
+        return "adresses"
+    if g in ("document", "fiche matricule"):
+        return "documents"
+    if g == "orthographe":
+        return "orthographe"
+    return "personnes"
+
+
 def setup(app):
     def build(cadre):
+        st = ttk.Style()
+        st.configure("Ecartes.Treeview", rowheight=24, foreground=NOIR, background=BLANC, fieldbackground=BLANC)
+        st.configure("Ecartes.Treeview.Heading", font=("Segoe UI", 9, "bold"), foreground=NOIR)
+
+        # --- en haut : catégories, puis recherche et genre
+        cats = ttk.Frame(cadre, padding=(6, 6, 6, 0))
+        cats.pack(fill="x")
+        cat = tk.StringVar(value="tout")
+        boutons_cat = {}
+        for c, t in CATEGORIES:
+            b = ttk.Radiobutton(cats, text=t, value=c, variable=cat, style="Toolbutton", command=lambda: remplir())
+            b.pack(side="left", padx=(0, 4), ipadx=6, ipady=2)
+            boutons_cat[c] = (b, t)
         haut = ttk.Frame(cadre, padding=6)
         haut.pack(fill="x")
         ttk.Label(haut, text="Chercher :", foreground=NOIR).pack(side="left")
@@ -50,53 +81,66 @@ def setup(app):
         cb.pack(side="left")
         info = tk.StringVar()
         ttk.Label(haut, textvariable=info, foreground=NOIR).pack(side="left", padx=12)
+        ttk.Separator(cadre).pack(fill="x", padx=6)
 
         pane = ttk.PanedWindow(cadre, orient="horizontal")
-        pane.pack(fill="both", expand=True)
-        g, d = ttk.Frame(pane, padding=4), ttk.Frame(pane, padding=4)
+        pane.pack(fill="both", expand=True, pady=(6, 0))
+        g = ttk.LabelFrame(pane, text=" Liste des écartés ", padding=4)
+        d = ttk.Frame(pane, padding=(8, 0, 0, 0))
         pane.add(g, weight=3)
         pane.add(d, weight=4)
 
-        cols = (("n", "N°", 50), ("quoi", "Qui / quoi", 360), ("genre", "Genre", 150),
-                ("date", "Date du document", 110), ("le", "Écarté le", 90))
-        tv = ttk.Treeview(g, columns=[c for c, _, _ in cols], show="headings")
+        cols = (("n", "N°", 45), ("quoi", "Qui / quoi", 380), ("genre", "Genre", 150),
+                ("date", "Date du document", 115), ("le", "Écarté le", 85))
+        tv = ttk.Treeview(g, columns=[c for c, _, _ in cols], show="headings", style="Ecartes.Treeview")
         for c, t, w in cols:
             tv.heading(c, text=t)
-            tv.column(c, width=w, anchor="center" if c in ("n", "date", "le") else "w")
+            tv.column(c, width=w, minwidth=40, anchor="center" if c in ("n", "date", "le") else "w")
+        tv.tag_configure("impair", background=ZEBRE, foreground=NOIR)
+        tv.tag_configure("pair", background=BLANC, foreground=NOIR)
         sb = ttk.Scrollbar(g, command=tv.yview)
         tv.configure(yscrollcommand=sb.set)
         tv.pack(side="left", fill="both", expand=True)
         sb.pack(side="left", fill="y")
 
-        # --- la fiche
-        bt = ttk.Frame(d)
-        bt.pack(fill="x", pady=(0, 4))
-        b_pers = ttk.Button(bt, text="Aller sur la personne concernée", command=lambda: aller_personne())
-        b_acte = ttk.Button(bt, text="Voir l'acte", command=lambda: voir_acte())
-        b_fich = ttk.Button(bt, text="Ouvrir le fichier", command=lambda: ouvrir_fichier())
-        for b in (b_pers, b_acte, b_fich):
-            b.pack(side="left", padx=(0, 6))
-        fr_txt = ttk.Frame(d)
-        fr_txt.pack(fill="both", expand=True)
-        txt = tk.Text(fr_txt, wrap="word", fg=NOIR, bg=BLANC, font=("Segoe UI", 10), padx=8, pady=6, height=18,
-                      relief="solid", borderwidth=1)
-        sbt = ttk.Scrollbar(fr_txt, command=txt.yview)
+        # --- à droite : la fiche (blocs séparés), puis les écartés liés
+        ff = ttk.LabelFrame(d, text=" Fiche ", padding=2)
+        ff.pack(fill="both", expand=True)
+        txt = tk.Text(ff, wrap="word", fg=NOIR, bg=BLANC, font=("Segoe UI", 10), padx=10, pady=8, height=18,
+                      relief="flat", borderwidth=0, cursor="arrow")
+        sbt = ttk.Scrollbar(ff, command=txt.yview)
         txt.configure(yscrollcommand=sbt.set)
         txt.pack(side="left", fill="both", expand=True)
         sbt.pack(side="left", fill="y")
-        txt.tag_configure("titre", font=("Segoe UI", 12, "bold"), foreground=NOIR, spacing3=6)
-        txt.tag_configure("etiquette", font=("Segoe UI", 10, "bold"), foreground=NOIR)
-        txt.tag_configure("texte", foreground=NOIR)
-        txt.tag_configure("acte", font=("Consolas", 9), foreground=NOIR, lmargin1=10, lmargin2=10)
+        txt.tag_configure("titre", font=("Segoe UI", 14, "bold"), foreground=NOIR, spacing3=2)
+        txt.tag_configure("sous_titre", font=("Segoe UI", 10, "italic"), foreground=NOIR, spacing3=4)
+        txt.tag_configure("bandeau", font=("Segoe UI", 10, "bold"), foreground=NOIR, background=BANDEAU,
+                          spacing1=14, spacing3=4, lmargin1=6, lmargin2=6)
+        txt.tag_configure("corps", foreground=NOIR, lmargin1=14, lmargin2=14, rmargin=8, spacing1=4, spacing3=2)
+        txt.tag_configure("etiq", font=("Segoe UI", 10, "bold"), foreground=NOIR, lmargin1=14, lmargin2=14, spacing1=3)
+        txt.tag_configure("acte", font=("Consolas", 9), foreground=NOIR, background=FOND_ACTE,
+                          lmargin1=14, lmargin2=14, rmargin=8, spacing1=1)
 
-        ttk.Label(d, text="Écartés liés (double-clic : voir sa fiche)", foreground=NOIR).pack(anchor="w", pady=(6, 0))
-        lv = ttk.Treeview(d, columns=("n", "quoi", "pourquoi"), show="headings", height=6)
-        for c, t, w in (("n", "N°", 50), ("quoi", "Qui / quoi", 330), ("pourquoi", "Lien", 150)):
+        fl = ttk.LabelFrame(d, text=" Écartés liés (double-clic : voir sa fiche) ", padding=4)
+        fl.pack(fill="x", pady=(8, 0))
+        lv = ttk.Treeview(fl, columns=("n", "quoi", "pourquoi"), show="headings", height=6, style="Ecartes.Treeview")
+        for c, t, w in (("n", "N°", 45), ("quoi", "Qui / quoi", 330), ("pourquoi", "Lien", 170)):
             lv.heading(c, text=t)
-            lv.column(c, width=w, anchor="center" if c == "n" else "w")
+            lv.column(c, width=w, minwidth=40, anchor="center" if c == "n" else "w")
+        lv.tag_configure("impair", background=ZEBRE, foreground=NOIR)
+        lv.tag_configure("pair", background=BLANC, foreground=NOIR)
         lv.pack(fill="x")
 
-        etat = {"E": {}, "cur": None}
+        etat = {"E": {}, "cur": None, "boutons": []}
+
+        def zebrer(arbre):
+            for k, it in enumerate(arbre.get_children("")):
+                arbre.item(it, tags=("impair" if k % 2 else "pair",))
+
+        # après un tri par clic sur l'en-tête, on refait l'alternance des couleurs
+        for arbre in (tv, lv):
+            arbre.bind("<ButtonRelease-1>", lambda e, a=arbre: a.after_idle(lambda: zebrer(a))
+                       if a.identify_region(e.x, e.y) == "heading" else None, add="+")
 
         def racine_actes():
             if getattr(app, "visionneuse", None):
@@ -126,16 +170,22 @@ def setup(app):
             f = sans_accent(q.get()).lower().strip()
             k = 0
             for i, r in etat["E"].items():
+                if cat.get() != "tout" and categorie(r["genre"]) != cat.get():
+                    continue
                 if genre.get() != "Tous" and (r["genre"] or "") != genre.get():
                     continue
                 if f and f not in sans_accent(" ".join(str(r.get(c) or "") for c in ("quoi", "raison", "note", "genre", "acte_titre"))).lower():
                     continue
                 tv.insert("", "end", iid=str(i), values=(i, r["quoi"] or "", r["genre"] or "", r["date_doc"] or "", r["ecarte_le"] or ""))
                 k += 1
+            zebrer(tv)
             if sel and tv.exists(sel[0]):
                 tv.selection_set(sel[0])
                 tv.see(sel[0])
             info.set(f"{k} écarté(s) affiché(s) sur {len(etat['E'])}")
+            for c, (b, t) in boutons_cat.items():
+                n = len(etat["E"]) if c == "tout" else sum(1 for r in etat["E"].values() if categorie(r["genre"]) == c)
+                b.configure(text=f"{t} ({n})")
 
         def personne_txt(pid):
             p = app.m.P.get(str(pid))
@@ -190,40 +240,71 @@ def setup(app):
             if not r:
                 return
             etat["cur"] = r
+            for b in etat["boutons"]:
+                b.destroy()
+            etat["boutons"] = []
             txt.configure(state="normal")
             txt.delete("1.0", "end")
 
-            def ligne(etiq, val):
+            def bloc(titre):
+                txt.insert("end", "  " + titre.upper() + "\n", "bandeau")
+
+            def texte(val):
+                txt.insert("end", str(val) + "\n", "corps")
+
+            def champ(etiq, val):
                 if val:
-                    txt.insert("end", etiq + " : ", "etiquette")
-                    txt.insert("end", str(val) + "\n", "texte")
+                    txt.insert("end", etiq + " : ", "etiq")
+                    txt.insert("end", str(val) + "\n", "corps")
 
-            txt.insert("end", f"Écarté n° {r['id']}" + (f" — {r['genre']}" if r["genre"] else "") + "\n", "titre")
-            ligne("Ce qu'on sait", r["quoi"])
-            ligne("Pourquoi il est écarté", r["raison"])
-            ligne("Date du document", r["date_doc"])
-            ligne("Note", r["note"])
-            ligne("Écarté le", r["ecarte_le"])
+            def bouton(libelle, fn, actif=True):
+                b = ttk.Button(txt, text=libelle, command=fn)
+                if not actif:
+                    b.state(["disabled"])
+                etat["boutons"].append(b)
+                txt.insert("end", " ", "corps")
+                txt.window_create("end", window=b, padx=4, pady=4)
+
+            txt.insert("end", f"Écarté n° {r['id']}\n", "titre")
+            txt.insert("end", (r["genre"] or "sans genre") + "\n", "sous_titre")
+
+            bloc("Ce qu'on sait")
+            texte(r["quoi"] or "(rien)")
+            if r["raison"]:
+                bloc("Pourquoi il est écarté")
+                texte(r["raison"])
+            if r["note"]:
+                bloc("Note")
+                texte(r["note"])
+            bloc("Repères")
+            champ("Date du document", r["date_doc"] or "inconnue")
+            champ("Écarté le", r["ecarte_le"] or "?")
             if r.get("personne_id"):
-                ligne("Personne de la base concernée", personne_txt(r["personne_id"]))
-            if r.get("acte_id"):
-                ligne("Acte", f"{r['acte_titre'] or ''} (acte n° {r['acte_id']})")
-            if r.get("source_titre"):
-                ligne("Source", r["source_titre"])
-            ligne("Fichier", r["fichier"])
-            corps = corps_acte(r.get("acte_texte"))
-            if corps:
-                txt.insert("end", "\nTranscription de l'acte :\n", "etiquette")
-                txt.insert("end", corps + "\n", "acte")
+                bloc("Dans la base")
+                champ("Personne concernée", personne_txt(r["personne_id"]))
+                bouton("Aller sur cette personne", aller_personne, str(r["personne_id"]) in app.m.P)
+                txt.insert("end", "\n", "corps")
+            if r.get("acte_id") or r.get("fichier") or r.get("source_titre"):
+                bloc("Le document")
+                if r.get("acte_id"):
+                    champ("Acte", f"{r['acte_titre'] or ''} (acte n° {r['acte_id']})")
+                champ("Source", r.get("source_titre"))
+                champ("Fichier", r["fichier"])
+                if r.get("acte_id"):
+                    bouton("Voir l'acte", voir_acte)
+                if chemin_fichier(r):
+                    bouton("Ouvrir le fichier", ouvrir_fichier)
+                txt.insert("end", "\n", "corps")
+                corps = corps_acte(r.get("acte_texte"))
+                if corps:
+                    bloc("Transcription de l'acte")
+                    txt.insert("end", "\n" + corps + "\n\n", "acte")
             txt.configure(state="disabled")
-
-            b_pers.state(["!disabled"] if r.get("personne_id") and str(r["personne_id"]) in app.m.P else ["disabled"])
-            b_acte.state(["!disabled"] if r.get("acte_id") else ["disabled"])
-            b_fich.state(["!disabled"] if chemin_fichier(r) else ["disabled"])
 
             lv.delete(*lv.get_children(""))
             for i, pourquoi in lies(r).items():
                 lv.insert("", "end", iid=str(i), values=(i, etat["E"][i]["quoi"] or "", pourquoi))
+            zebrer(lv)
 
         def chemin_fichier(r):
             f = (r or {}).get("fichier")
