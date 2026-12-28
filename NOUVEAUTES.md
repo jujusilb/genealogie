@@ -3,6 +3,14 @@
 Numéro de version : **gros changement . nouveauté . correction** (exemple : 1.3.1 corrige la 1.3.0).
 La version de l'appli est écrite dans le titre de sa fenêtre.
 
+## 1.7.0 — 28/12/2026
+
+- Nouvelle extension « Écartés » (grand onglet « 🚫 Écartés », rubrique RECHERCHES) : la liste de tout ce qui a été écarté
+  de l'arbre, triable, avec recherche et filtre par genre (homonyme, personne citée, naissance hors base…). À droite, une
+  fiche de ce qu'on sait : ce que dit le document, pourquoi c'est écarté, date, note, la personne de la base concernée
+  (bouton pour y aller), l'acte (bouton pour voir l'image) et sa transcription. En dessous, les écartés liés : cités dans
+  la fiche (« voir écarté 68 »), du même acte, ou portant le même nom. L'extension ne modifie rien dans la base.
+
 ## 1.6.4 — 27/12/2026
 
 - « À faire » : un fichier « … HD … » posé dans le même dossier qu'une capture compte comme sa version haute résolution,
