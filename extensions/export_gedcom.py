@@ -54,7 +54,7 @@ def setup(app):
         messagebox.showinfo("Exporter en GEDZIP",
                             f"Fichier créé :\n{p}\n\n{bilan['personnes']} personnes, {bilan['familles']} familles, "
                             f"{bilan['renseignements']} renseignements,\n{bilan['images']} images (dont {bilan['photos']} photos "
-                            f"des personnes et des couples), {bilan['textes']} transcriptions "
+                            f"des personnes et des couples, {bilan['photos_rattachees']} rattachées à leur fiche), {bilan['textes']} transcriptions "
                             f"({bilan['mo']} Mo).\n\nPour l'ouvrir sur un autre ordinateur : installer l'appli, puis au premier "
                             "lancement choisir ce fichier (ou menu Importer > « Importer un arbre GEDCOM ou GEDZIP… »).")
 
@@ -199,14 +199,30 @@ def exporter_gedzip(app, chemin, inclure_perso=True):
     n_photos = len(images)
     for rel, t in photos_des_personnes(app, racine_a).items():
         images.setdefault(rel, t)
+    # photos nommées et photos d'unions : chacune rattachée à sa fiche (elles restent aussi dans les documents)
+    try:
+        import export_heredis
+    except ImportError:
+        from extensions import export_heredis
+    ph_pers, ph_unions, _seules = export_heredis.trouver_photos(app, list(app.m.P), racine=racine_a)
+    rattache = {}
+    for cle, d in (("P", ph_pers), ("U", ph_unions)):
+        for x, l in d.items():
+            for fch in l:
+                rel = os.path.normpath(os.path.relpath(fch, racine_a))
+                images.setdefault(rel, ("Photo : " if cle == "P" else "Photo d'union : ") + os.path.splitext(os.path.basename(fch))[0])
+                rattache.setdefault("ACTES/" + rel.replace(os.sep, "/"), []).append((cle, x))
     n_photos = len(images) - n_photos
     presentes = {rel: t for rel, t in images.items() if os.path.isfile(os.path.join(racine_a, rel))}
-    medias = [("ACTES/" + rel.replace(os.sep, "/"), t) for rel, t in sorted(presentes.items())]
+    ordre = {os.path.normcase(os.path.normpath(f)): i for l in list(ph_pers.values()) + list(ph_unions.values())
+             for i, f in enumerate(l)}
+    medias = [("ACTES/" + rel.replace(os.sep, "/"), t) for rel, t in
+              sorted(presentes.items(), key=lambda x: (ordre.get(os.path.normcase(os.path.join(racine_a, x[0])), 99), x[0]))]
     medias += [("TRANSCRIPTIONS/" + rel.replace(os.sep, "/"), "Transcription") for rel in sorted(textes)]
     tmp = tempfile.NamedTemporaryFile(suffix=".ged", delete=False)
     tmp.close()
     try:
-        bilan = exporter(app.m, tmp.name, app.fdate, inclure_perso=inclure_perso, medias=medias)
+        bilan = exporter(app.m, tmp.name, app.fdate, inclure_perso=inclure_perso, medias=medias, photos_de=rattache)
         en_cours = chemin + ".en_cours"
         with zipfile.ZipFile(en_cours, "w", zipfile.ZIP_DEFLATED) as z:
             z.write(tmp.name, "gedcom.ged")
@@ -221,7 +237,7 @@ def exporter_gedzip(app, chemin, inclure_perso=True):
         os.replace(en_cours, chemin)
     finally:
         os.remove(tmp.name)
-    bilan.update(photos=n_photos, images=len(presentes), textes=len(textes), mo=round(os.path.getsize(chemin) / 2 ** 20))
+    bilan.update(photos_rattachees=sum(len(v) for v in rattache.values()), photos=n_photos, images=len(presentes), textes=len(textes), mo=round(os.path.getsize(chemin) / 2 ** 20))
     return bilan
 
 
@@ -291,10 +307,26 @@ class _Ecrivain:
             self.lignes.append(f"{lv} {tag} {morceau}".rstrip())
 
 
-def exporter(m, chemin, fdate, inclure_perso=True, medias=None):
+def exporter(m, chemin, fdate, inclure_perso=True, medias=None, photos_de=None):
     """m = Modele de l'appli. inclure_perso : commentaires et récits modifiés mis en notes.
+    photos_de = {fichier du zip: [("P", pid) ou ("U", union_id), …]} : la fiche renvoie à sa photo (OBJE).
     Renvoie un petit bilan (dict)."""
     w = _Ecrivain()
+    lieux = _lieux(m)
+
+    def lieu_gedcom(niv, lieu_id, texte):
+        """PLAC en 6 champs, comme Heredis : ville, code, département, région, pays, subdivision ; + MAP si GPS."""
+        champs, gps = lieux.get(str(lieu_id), (None, None)) if lieu_id not in (None, "") else (None, None)
+        w(niv, "PLAC", champs or texte)
+        if gps:
+            w(niv + 1, "MAP")
+            w(niv + 2, "LATI", f"{'N' if gps[0] >= 0 else 'S'}{abs(gps[0]):.6f}")
+            w(niv + 2, "LONG", f"{'E' if gps[1] >= 0 else 'W'}{abs(gps[1]):.6f}")
+
+    obje = {}                                   # ("P", pid) / ("U", uid) -> [@Mk@] (le médaillon d'abord)
+    for k, (fichier, _t) in enumerate(medias or [], 1):
+        for cle in (photos_de or {}).get(fichier, []):
+            obje.setdefault(cle, []).append(f"@M{k}@")
     ids = {pid: f"@I{i}@" for i, pid in enumerate(sorted(m.P, key=lambda x: (m.P[x]["sosa"] or 10 ** 9, x)), 1)}
 
     # ---- familles : les unions, plus un couple "virtuel" pour chaque paire de parents sans union
@@ -346,7 +378,7 @@ def exporter(m, chemin, fdate, inclure_perso=True, medias=None):
         if f["date"]:
             w(niv + 1, "DATE", gdate(f["date"], fdate))
         if f["lieu"]:
-            w(niv + 1, "PLAC", f["lieu"])
+            lieu_gedcom(niv + 1, f.get("lieu_id"), f["lieu"])
         if f["adresse"]:
             w(niv + 1, "ADDR", f["adresse"])
         if f["age"]:
@@ -368,6 +400,8 @@ def exporter(m, chemin, fdate, inclure_perso=True, medias=None):
     w(2, "FORM", "LINEAGE-LINKED")
     w(1, "CHAR", "UTF-8")
     w(1, "LANG", "French")
+    w(1, "PLAC")
+    w(2, "FORM", "Town, Area code, County, Region, Country, Subdivision")
     w(0, "@U1@ SUBM")
     w(1, "NAME", "Généalogie")
 
@@ -398,8 +432,8 @@ def exporter(m, chemin, fdate, inclure_perso=True, medias=None):
             w(1, "CREM" if "incinér" in (r.get("etat") or "") else "BURI")
             if r.get("date_inhumation"):
                 w(2, "DATE", gdate(r["date_inhumation"], fdate))
-            if r.get("commune"):
-                w(2, "PLAC", r["commune"].replace(" (", ", ").rstrip(")"))
+            if r.get("lieu_id") or r.get("commune"):
+                lieu_gedcom(2, r.get("lieu_id"), (r.get("commune") or "").replace(" (", ", ").rstrip(")"))
             emp = ", ".join(x for x in (r.get("cimetiere"), f"division {r['division']}" if r.get("division") else "",
                                         f"ligne {r['ligne']}" if r.get("ligne") else "",
                                         f"tombe n° {r['numero']}" if r.get("numero") else "",
@@ -417,6 +451,8 @@ def exporter(m, chemin, fdate, inclure_perso=True, medias=None):
             r = m.R.get(pid)
             if r and r.get("texte"):
                 w(1, "NOTE", "Récit : " + r["texte"])
+        for ref_m in obje.get(("P", pid), []):
+            w(1, "OBJE", ref_m)
         if pid in enfant_de:
             w(1, "FAMC", enfant_de[pid])
         for fid in fam_de.get(pid, []):
@@ -440,6 +476,8 @@ def exporter(m, chemin, fdate, inclure_perso=True, medias=None):
             u = m.U[f["union_id"]]
             if u.get("note"):
                 w(1, "NOTE", u["note"])
+            for ref_m in obje.get(("U", f["union_id"]), []):
+                w(1, "OBJE", ref_m)
         for c in f["enfants"]:
             w(1, "CHIL", ids[c])
     for k, (fichier, titre) in enumerate(medias or [], 1):   # GEDZIP : les fichiers rangés dans le zip
@@ -449,9 +487,48 @@ def exporter(m, chemin, fdate, inclure_perso=True, medias=None):
         if titre:
             w(2, "TITL", titre)
     w(0, "TRLR")
-    with open(chemin, "w", encoding="utf-8-sig", newline="\r\n") as fh:
+    with open(chemin, "w", encoding="utf-8", newline="\r\n") as fh:   # pas de BOM : Heredis ne lit pas « 0 HEAD » derrière
         fh.write("\n".join(w.lignes) + "\n")
     return dict(personnes=len(ids), familles=len(fams), renseignements=nb_faits)
+
+
+def _lieux(m):
+    """lieu_id -> (« ville,code,département,région,pays,subdivision », (lat, long) ou None)."""
+    try:
+        con = (getattr(m, "base", None) or getattr(m, "b")).con
+        L = {r[0]: tuple(r)[1:] for r in con.execute(
+            "select l.id, l.nom, t.libelle, l.parent_id, l.code_insee, l.latitude, l.longitude "
+            "from lieux l left join types_lieux t on t.id = l.type_lieu_id")}
+    except Exception:
+        return {}
+    res = {}
+    for lid in L:
+        chaine, x, vus = [], lid, set()
+        while x in L and x not in vus:
+            vus.add(x)
+            chaine.append((x,) + L[x])
+            x = L[x][2]
+        c = {"ville": None, "code": "", "dep": "", "reg": "", "pays": "", "sub": []}
+        for (i, nom, typ, _p, insee, lat, lon) in chaine:
+            if typ == "pays":
+                c["pays"] = c["pays"] or nom
+            elif typ == "région":
+                c["reg"] = c["reg"] or nom
+            elif typ in ("département", "district"):
+                c["dep"] = c["dep"] or nom
+            elif typ in ("arrondissement", "commune") and c["ville"] is None:
+                c["ville"], c["code"] = nom, insee or ""
+            elif typ == "commune":
+                c["code"] = c["code"] or insee or ""
+            elif c["ville"] is None:
+                c["sub"].append(nom)
+        if c["ville"] is None:                 # camp, lieu non situé… : le plus précis sert de ville
+            c["ville"] = c["sub"].pop(0) if c["sub"] else ""
+        sub = " ".join(c["sub"])   # « 7 Rue du Général-Henrys » (pas de virgule : elle sépare les 6 champs)
+        champs = ",".join(v.replace(",", " ") for v in (c["ville"], c["code"], c["dep"], c["reg"], c["pays"], sub))
+        gps = next(((lat, lon) for (_i, _n, _t, _p, _c, lat, lon) in chaine if lat is not None and lon is not None), None)
+        res[str(lid)] = (champs, gps)
+    return res
 
 
 def _annee(d):

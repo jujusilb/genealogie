@@ -3,6 +3,24 @@
 Numéro de version : **gros changement . nouveauté . correction** (exemple : 1.3.1 corrige la 1.3.0).
 La version de l'appli est écrite dans le titre de sa fenêtre.
 
+## 1.9.0 — 29/12/2026
+
+- Nouvel export « Exporter vers Heredis (.hmwz, ordinateur et mobile)… » (menu Exporter) : un vrai fichier Heredis,
+  que Heredis pour Android, iOS et ordinateur ouvre directement (il n'accepte pas les GEDCOM ni les GEDZIP).
+  Personnes (noms, prénoms, sexe, surnom, métiers), unions avec les enfants (divorces compris), événements avec date,
+  heure, lieu, subdivision, âge et détail en note, sépultures en inhumations, sources avec la transcription de l'acte,
+  témoins et déclarants reliés à leurs actes, commentaires en notes, numéros sosa. Au choix : seulement l'arbre
+  (conseillé) ou aussi les personnes hors arbre. Le fichier part d'un modèle Heredis vide
+  (`extensions/heredis/modele_vide.heredis`).
+- Photos dans l'export Heredis : celles du dossier « photos / Photos nommées » vont sur la fiche de la personne, celles
+  de « photos / UNION » sur le couple, avec leur miniature ; la photo du médaillon passe en premier. Les photos dont
+  le nom de fichier ne désigne personne (ou deux personnes possibles) sont listées à la fin de l'export.
+- GEDZIP : les photos nommées et les photos d'unions sont rattachées à leur fiche (personne ou couple) et restent
+  aussi dans la liste des documents.
+- GEDCOM : fichier sans BOM (Heredis ne lisait pas l'en-tête), lieux en 6 champs comme Heredis (ville, code,
+  département, région, pays, subdivision) avec les coordonnées GPS.
+- Médaillon : la photo du dossier « Photos nommées » est prise d'abord (sauf médaillon choisi à la main).
+
 ## 1.8.0 — 29/12/2026
 
 - Base : les conjoints ne sont plus dans la table `unions` mais dans une table N-N `personnes_unions` (personne, union,

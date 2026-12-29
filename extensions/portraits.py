@@ -208,7 +208,10 @@ class Ext:
         l = [x for x in self.photos.get(pid, []) if self.rel(x["f"]) not in exclus]
         def cle(x):
             b = os.path.basename(x["f"]).lower()
-            return (x["n"] > 1, -x["score"], "gemini" in b, bool(re.search(r"\(\d+\)", b)), b)
+            # la photo du dossier « photos / Photos nommées » d'abord : c'est le portrait officiel de la personne
+            nommee = os.path.normcase(os.path.dirname(x["f"])) == os.path.normcase(
+                os.path.join(self.racine(), "photos", "Photos nommées"))
+            return (not nommee, x["n"] > 1, -x["score"], "gemini" in b, bool(re.search(r"\(\d+\)", b)), b)
         return sorted(l, key=cle)
 
     def choix(self, pid):
