@@ -46,7 +46,7 @@ def proposer(con):
     F = [dict(id=r[0], personne_id=r[1], union_id=r[2], type=r[3], annee=r[4], lieu=r[5]) for r in con.execute(
         """select f.id, f.personne_id, f.union_id, t.libelle, d.annee, v.lieu from faits f join types_faits t on t.id=f.type_fait_id
            left join dates d on d.id=f.date_id left join v_faits v on v.id=f.id""")]
-    U = {i: (a, b) for i, a, b in con.execute("select id, conjoint1_id, conjoint2_id from unions")}
+    U = {i: (a, b) for i, a, b in con.execute("select id, conjoint1_id, conjoint2_id from v_unions")}
 
     def personnes(mots):
         res = []

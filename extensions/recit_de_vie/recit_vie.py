@@ -318,7 +318,8 @@ class Recit:
             if not cle and enf:
                 cle = min((self.year((self.naissance(c) or {}).get("date")) or 9999) for c in enf)
             unions.append((cle or 9999, uid, o, mar, div, enf))
-        unions.sort(key=lambda x: x[0])
+        rang = getattr(m, "rang", lambda a, b: None)   # n° de noce noté dans la base : il prime sur les dates
+        unions.sort(key=lambda x: (rang(pid, x[1]) or 99, x[0]))
         maries = [u for u in unions if u[3]]
         avec_enf = set(c for u in unions for c in u[5])
         if unions:

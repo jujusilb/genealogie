@@ -5,14 +5,20 @@
   sont marquées « → table » : double-clic sur une de ces cases = aller à la ligne pointée ;
 - onglet « Structure » : colonnes, types, clé primaire, obligatoire, clé étrangère (vers quelle table, que se passe-t-il
   à la suppression), et qui pointe vers cette table ;
-- onglet « Requête SQL » : taper une requête (sauvegarde faite avant toute modification).
+- onglet « Requête SQL » : taper une requête (sauvegarde faite avant toute modification) ; bouton « 💾 Enregistrer
+  dans la bibliothèque… » pour la garder avec un nom ;
+  (la bibliothèque elle-même est l'extension « Bibliothèque de requêtes » : page « 📚 Requêtes », rubrique ANALYSE).
 """
+import os
+import sys
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, simpledialog
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import requetes
 
 EXTENSION = {
     "nom": "Explorateur de la base",
-    "version": "3.0",
+    "version": "3.2",
     "auteur": "Claude",
     "description": "Outils > Explorer la base : tables, contenu, clés étrangères cliquables, structure, requêtes SQL.",
 }
@@ -23,7 +29,7 @@ SUPPRESSION = {"CASCADE": "supprimée aussi", "RESTRICT": "suppression refusée"
 
 
 def setup(app):
-    def ouvrir(table=None, rowid=None):
+    def ouvrir(table=None, rowid=None, sql=None):
         con = app.base.con
         w = tk.Toplevel(app)
         w.title("Explorateur de la base")
@@ -229,13 +235,41 @@ def setup(app):
                 app.data_changed()
             return "break"
         ttk.Button(bq, text="▶ Exécuter", command=executer).pack(side="left")
+        ttk.Button(bq, text="💾 Enregistrer dans la bibliothèque…", command=lambda: enregistrer()).pack(side="left", padx=6)
         ttk.Label(bq, textvariable=qinfo, foreground=NOIR).pack(side="left", padx=10)
         txt.bind("<Control-Return>", executer)
+
+        def enregistrer():
+            sql = txt.get("1.0", "end").strip()
+            if not sql:
+                return
+            if not requetes.lecture_seule(sql):
+                return messagebox.showinfo("Bibliothèque", "Seules les requêtes qui lisent la base (SELECT ou WITH) "
+                                                           "peuvent être enregistrées.", parent=w)
+            nom = simpledialog.askstring("Enregistrer la requête", "Nom de la requête :", parent=w)
+            if not nom:
+                return
+            rubs = sorted({r["rubrique"] for r in requetes.charger()})
+            rub = simpledialog.askstring("Enregistrer la requête", "Rubrique (ex. " + ", ".join(rubs[:5]) + ") :",
+                                         parent=w) or "Autres"
+            desc = simpledialog.askstring("Enregistrer la requête", "Ce qu'elle fait (une phrase) :", parent=w) or ""
+            try:
+                requetes.ajouter(nom, rub, desc, sql)
+            except Exception as e:
+                return messagebox.showwarning("Bibliothèque", str(e), parent=w)
+            if getattr(app, "bibliotheque_rafraichir", None):
+                app.bibliotheque_rafraichir(nom)
+            messagebox.showinfo("Bibliothèque", f"Requête « {nom} » enregistrée dans {requetes.PERSO}.\n"
+                                                "Tu la retrouves dans « 📚 Requêtes » (barre de gauche, rubrique ANALYSE).", parent=w)
 
         w.update_idletasks()
         pane.sashpos(0, 300)   # liste des tables assez large pour voir le nombre de lignes
         if table:
             montrer(table, rowid)
+        if sql:   # ouverte depuis la bibliothèque de requêtes : la requête prête à modifier
+            txt.delete("1.0", "end")
+            txt.insert("1.0", sql)
+            nb.select(fq)
         return w
 
     app.explorer_base = ouvrir

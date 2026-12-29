@@ -88,7 +88,7 @@ A_IMPORTER = os.path.join(APPLI, "A_IMPORTER")
 AUTO = os.path.join(A_IMPORTER, "AUTO")  # lots de modifications déposés pendant que l'appli tourne : intégrés tout seuls
 SAUVEGARDES = os.path.join(APPLI, "SAUVEGARDES")
 SOURCE_DEFAUT = os.path.join(os.path.dirname(APPLI), "SOURCE")
-VERSION = "1.7.1"      # gros changement . nouveauté . correction : à faire monter à chaque envoi (et NOUVEAUTES.md)
+VERSION = "1.8.0"      # gros changement . nouveauté . correction : à faire monter à chaque envoi (et NOUVEAUTES.md)
 DB_PRINCIPALE = DB_PATH
 # "--base chemin.sqlite" : ouvrir une autre base (ex. la fusion de toutes les généalogies)
 if "--base" in sys.argv and sys.argv.index("--base") + 1 < len(sys.argv):
@@ -154,7 +154,9 @@ def details_txt(f, sauf=()):
 
 TABLES = {  # tables « logiques » vues par l'appli (colonnes telles que donnees.Base.lire les rend)
     "personnes": ["id", "nom", "prenoms", "sexe", "sosa", "pere_id", "mere_id", "surnom", "note", "origine", "modifie_le"],
-    "unions": ["id", "conjoint1_id", "conjoint2_id", "note", "origine", "modifie_le"],
+    "unions": ["id", "conjoint1_id", "conjoint2_id", "rang1", "rang2", "note", "origine", "modifie_le"],
+    "personnes_unions": ["id", "personne_id", "union_id", "ordre"],   # N-N : qui fait partie de quelle union, n° de noce
+    "personnes_roles": ["id", "personne_id", "role", "groupe", "note"],   # N-N : rôles sans acte (« arbre », « écarté »…)
     "faits": ["id", "personne_id", "union_id", "type", "date", "lieu", "adresse", "detail", "age", "source", "origine", "modifie_le"],
     "types_faits": ["id", "categorie", "ordre", "modifie_le", "champs"],  # champs = cases propres (JSON), sinon celles du code
     "faits_details": ["id", "fait_id", "champ", "valeur", "origine", "modifie_le"],  # cases particulières d'un fait
@@ -519,16 +521,25 @@ class Modele:
         self.NIV = saisie_lieux.Niveaux(b)  # les lieux par niveaux (voie, commune, département…)
         for p in self.P.values():
             p["faits"], p["unions"], p["enfants"] = [], [], []
-        for u in self.U.values():
-            for a, o in ((u["conjoint1_id"], u["conjoint2_id"]), (u["conjoint2_id"], u["conjoint1_id"])):
+        self.RANG = {}  # (personne, union) -> n° de noce de cette personne (1 = premier mariage)
+        for u in self.U.values():   # table personnes_unions (N-N) : chaque membre de l'union, avec son n° de noce
+            membres = u.get("membres") or [{"personne_id": x, "ordre": r} for x, r in
+                                           ((u["conjoint1_id"], u.get("rang1")), (u["conjoint2_id"], u.get("rang2"))) if x]
+            for mb in membres:
+                a = mb["personne_id"]
                 if a in self.P:
+                    o = next((x["personne_id"] for x in membres if x["personne_id"] != a), None)
                     self.P[a]["unions"].append((u["id"], o))
+                    if mb.get("ordre"):
+                        self.RANG[(a, u["id"])] = int(mb["ordre"])
+        for k, p in self.P.items():  # les unions dans l'ordre des noces (sans n° : à la fin, dans l'ordre de saisie)
+            p["unions"].sort(key=lambda t, k=k: self.RANG.get((k, t[0]), 99))
         for f in self.F:
             if f["personne_id"] in self.P:
                 self.P[f["personne_id"]]["faits"].append(f)
             elif f["union_id"] in self.U:
                 u = self.U[f["union_id"]]
-                for w in (u["conjoint1_id"], u["conjoint2_id"]):
+                for w in [x["personne_id"] for x in u.get("membres") or []] or [u["conjoint1_id"], u["conjoint2_id"]]:
                     if w in self.P:
                         self.P[w]["faits"].append(f)
         for p in self.P.values():
@@ -668,6 +679,10 @@ class Modele:
             qui = "?"
         d = fdate(f["date"])
         return f"{art} de {qui}" + (f" ({d})" if d else "")
+
+    def rang(self, pid, uid):
+        """N° de noce de pid pour l'union uid (1, 2…), ou None s'il n'est pas noté."""
+        return getattr(self, "RANG", {}).get((pid, uid))
 
     def premier(self, pid, *types):
         """Le renseignement le plus précis (date complète, puis lieu) parmi ces types."""
@@ -838,9 +853,11 @@ def fiche(m, pid, extra_sections=()):
         enf_u = sorted(y for c in p["enfants"] if (o and o in (m.P[c]["pere_id"], m.P[c]["mere_id"]))
                        for y in [year((m.premier(c, "Naissance", "Baptême") or {}).get("date"))] if y)
         div = [f for f in m.F if f["union_id"] == uid and f["type"] == "Divorce"]
+        rg = m.rang(pid, uid)
+        noce = f" ({'1re' if rg == 1 else f'{rg}e'} noce)" if rg else ""
         if mf and (mf[0]["date"] or mf[0]["lieu"]):
             f = mf[0]
-            L.append(("ok", f"MARIAGE avec {who} : {fdate(f['date']) or 'date inconnue'}{_lieu(f)}"
+            L.append(("ok", f"MARIAGE{noce} avec {who} : {fdate(f['date']) or 'date inconnue'}{_lieu(f)}"
                       + (f"  – {f['detail']}" if f.get("detail") else "") + _det(f) + _acte(f)))
             if not f["date"]:
                 inconnu.append(f"date du mariage avec {who}")
@@ -852,7 +869,7 @@ def fiche(m, pid, extra_sections=()):
             ind = [f"union avec {who} connue"]
             if enf_u:
                 ind.append(f"premier enfant né en {enf_u[0]} → mariage probablement avant")
-            L.append(("manque", f"MARIAGE avec {who} : inconnu  (indice : {' ; '.join(ind)})"))
+            L.append(("manque", f"MARIAGE{noce} avec {who} : inconnu  (indice : {' ; '.join(ind)})"))
             inconnu.append(f"date et lieu du mariage avec {who}")
         for f in div:
             L.append(("info", f"   divorce : {fdate(f['date']) or 'date inconnue'}{_lieu(f)}"))
@@ -1347,7 +1364,9 @@ class FenetreIdentite(tk.Toplevel):
         v = tk.StringVar(value=self.m.nom(conjoint) if conjoint else "(aucun conjoint choisi)")
         tk.Label(r, textvariable=v, background=self.FOND, foreground=self.NOIR, font=("Segoe UI", 10, "bold")).pack(side="left", padx=(0, 10))
         ttk.Button(r, text="👤 Changer de conjoint…" if conjoint else "👤 Choisir un conjoint…",
-                   command=lambda: self._choisir(cle, v)).pack(side="left")
+                   command=lambda: self._choisir(cle, v)).pack(side="left", padx=(0, 14))
+        rg = self.m.rang(self.pid, uid) if (self.pid and uid) else None
+        self._case(r, cle + "_rang", "n° de noce", str(rg) if rg else "", 4)
         if uid:  # erreur d'acte, homonyme… : le mariage (le couple) disparaît, les deux personnes restent
             etat = tk.Label(r, text="", background=self.FOND, foreground=self.NOIR, font=("Segoe UI", 10, "bold"))
             bs = ttk.Button(r, text="🗑 Supprimer le mariage", command=lambda: self._supprimer(cle, uid, conjoint, etat, bs))
@@ -1431,6 +1450,14 @@ class FenetreIdentite(tk.Toplevel):
                 u = self.m.U.get(uid, {})
                 self.base.update("unions", uid, **({"conjoint2_id": self.conjoints[cle]} if u.get("conjoint1_id") == pid
                                                    else {"conjoint1_id": self.conjoints[cle]}))
+            rg = self._val(cle + "_rang")
+            if typ == "Mariage" and rg != self.orig.get(cle + "_rang", ""):
+                if rg and not (rg.isdigit() and int(rg) > 0):
+                    messagebox.showwarning("N° de noce", f"« {rg} » n'est pas un numéro (1, 2, 3…) : non enregistré.", parent=self)
+                elif uid:
+                    u = self.base.lire("unions", uid)
+                    c1 = (u[0]["conjoint1_id"] if u else None) == pid
+                    self.base.update("unions", uid, **{("rang1" if c1 else "rang2"): rg})
             change = {}
             if d != self.orig.get(cle + "_date", ""):
                 change["date"] = d

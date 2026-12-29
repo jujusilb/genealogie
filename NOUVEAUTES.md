@@ -3,6 +3,31 @@
 Numéro de version : **gros changement . nouveauté . correction** (exemple : 1.3.1 corrige la 1.3.0).
 La version de l'appli est écrite dans le titre de sa fenêtre.
 
+## 1.8.0 — 29/12/2026
+
+- Base : les conjoints ne sont plus dans la table `unions` mais dans une table N-N `personnes_unions` (personne, union,
+  `ordre` = n° de noce de cette personne pour cette union). Une union peut réunir plusieurs personnes, une personne
+  avoir autant d'unions qu'il faut. La base est migrée toute seule à l'ouverture, après une copie de sécurité posée à
+  côté d'elle. Une vue `v_unions` redonne les deux premiers conjoints pour les requêtes ; l'ancienne écriture
+  (`conjoint1_id`, `conjoint2_id`) reste acceptée par les lots et les extensions.
+- N° de noce : case « n° de noce » dans chaque bloc mariage de la fiche ; la fiche écrit « MARIAGE (2e noce) avec… »,
+  le récit de vie suit l'ordre des noces, et le mini-arbre relie chaque conjoint par son propre trait (« 1re noce × »,
+  « 2e noce × 1861 ») avec les enfants qui descendent du bon couple.
+- Rôles : la table `roles` a des groupes (témoins, mairie, religion, santé, foyer…), et une table N-N `personnes_roles`
+  note les rôles qui ne dépendent d'aucun acte : « arbre » (de la famille) et « écarté ».
+- Nouvelle extension « Foyers » (page « 👪 Foyers », rubrique RÉFÉRENCES) : recherche par couple (« dupont martin »)
+  et mini-arbre du foyer : les enfants du couple par un trait venant des deux parents, les demi-frères et demi-sœurs
+  par un trait venant de leur seul parent (seulement ceux qui ont pu vivre sous ce toit : pas d'enfant né après un
+  divorce ou un décès, ni venu d'une union plus tardive), et les « autres personnes du foyer » (grand-parent,
+  domestique…), qu'on ajoute ou retire d'un clic.
+- Nouvelle extension « Bibliothèque de requêtes » (page « 📚 Requêtes », rubrique ANALYSE) : 23 requêtes nommées
+  (personnes, famille, couples, ascendance, descendance, actes, écartés, contrôles), avec leurs cases à remplir
+  (case vide = n'importe quoi, un bout de mot suffit, sans souci des accents). Fichiers `requetes.sql` (fournies avec
+  l'appli) et `donnees\requetes_perso.sql` (les siennes, jamais partagées) ; bouton « 💾 Enregistrer dans la
+  bibliothèque… » dans l'Explorateur de la base.
+- Nouvelle extension « À propos de la base » (page « ℹ À propos de la base », rubrique ANALYSE) : la base en chiffres,
+  en tableau de bord : grands chiffres, cartes par thème, barres et jauges.
+
 ## 1.7.1 — 28/12/2026
 
 - Onglet « Écartés » plus lisible : boutons de catégorie au-dessus de la liste (Tout, Personnes, Adresses, Documents,

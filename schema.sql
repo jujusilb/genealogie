@@ -58,9 +58,10 @@ CREATE TABLE types_faits_champs (        -- les cases propres à chaque type d'�
     UNIQUE (type_fait_id, cle)
 );
 
-CREATE TABLE roles (                     -- témoin, déclarant, parrain, officier de l'état civil, maire…
+CREATE TABLE roles (                     -- témoin, déclarant, parrain, officier de l'état civil, maire… et « arbre », « écarté »
     id       INTEGER PRIMARY KEY,
-    libelle  TEXT NOT NULL UNIQUE
+    libelle  TEXT NOT NULL UNIQUE,
+    groupe   TEXT                    -- arbre, écartés, témoins, mairie, religion, santé, foyer… (pour les listes)
 );
 
 -- ---------------------------------------------------------------------
@@ -195,12 +196,32 @@ CREATE TABLE filiations (                -- remplace personnes.pere_id / mere_id
     UNIQUE (enfant_id, role, type)
 );
 
-CREATE TABLE unions (
+CREATE TABLE unions (                    -- un couple (ou une union) ; qui en fait partie : table personnes_unions
     id            INTEGER PRIMARY KEY,
-    conjoint1_id  INTEGER REFERENCES personnes(id) ON DELETE CASCADE,
-    conjoint2_id  INTEGER REFERENCES personnes(id) ON DELETE CASCADE,
+    note          TEXT
+);
+
+CREATE TABLE personnes_unions (          -- N-N : une union réunit plusieurs personnes, une personne a plusieurs unions
+    id            INTEGER PRIMARY KEY,   -- l'ordre des lignes d'une union donne « conjoint 1 », « conjoint 2 »
+    personne_id   INTEGER NOT NULL REFERENCES personnes(id) ON DELETE CASCADE,
+    union_id      INTEGER NOT NULL REFERENCES unions(id)    ON DELETE CASCADE,
+    ordre         INTEGER,               -- n° de noce de cette personne pour cette union (1 = premier mariage, 2 = deuxième…)
+    UNIQUE (personne_id, union_id)
+);
+CREATE INDEX ix_personnes_unions_union ON personnes_unions(union_id);
+
+CREATE TRIGGER tr_union_sans_personne AFTER DELETE ON personnes_unions   -- union qui n'a plus personne : supprimée
+WHEN NOT EXISTS (SELECT 1 FROM personnes_unions WHERE union_id = OLD.union_id)
+BEGIN
+    DELETE FROM unions WHERE id = OLD.union_id;
+END;
+
+CREATE TABLE personnes_roles (           -- N-N : les rôles d'une personne qui ne dépendent d'aucun acte
+    id            INTEGER PRIMARY KEY,   -- « arbre » (de la famille), « écarté »… ; les rôles d'acte sont dans participations
+    personne_id   INTEGER NOT NULL REFERENCES personnes(id) ON DELETE CASCADE,
+    role_id       INTEGER NOT NULL REFERENCES roles(id)     ON DELETE RESTRICT,
     note          TEXT,
-    CHECK (conjoint1_id IS NULL OR conjoint2_id IS NULL OR conjoint1_id <> conjoint2_id)
+    UNIQUE (personne_id, role_id)
 );
 
 CREATE TABLE notes (                     -- remplace personnes.note + commentaires
@@ -375,6 +396,14 @@ WITH RECURSIVE chaine(depart, id, nom, type_lieu_id, profondeur, montrer) AS (
 SELECT depart AS id, group_concat(nom, ', ') AS nom_complet
 FROM (SELECT * FROM chaine WHERE montrer ORDER BY depart, profondeur)
 GROUP BY depart;
+
+CREATE VIEW v_unions AS                  -- l'union avec ses deux premiers conjoints, à l'ancienne (pour les requêtes)
+SELECT u.id, u.note,
+       (SELECT personne_id FROM personnes_unions WHERE union_id = u.id ORDER BY id LIMIT 1)          AS conjoint1_id,
+       (SELECT personne_id FROM personnes_unions WHERE union_id = u.id ORDER BY id LIMIT 1 OFFSET 1) AS conjoint2_id,
+       (SELECT ordre       FROM personnes_unions WHERE union_id = u.id ORDER BY id LIMIT 1)          AS rang1,
+       (SELECT ordre       FROM personnes_unions WHERE union_id = u.id ORDER BY id LIMIT 1 OFFSET 1) AS rang2
+FROM unions u;
 
 CREATE VIEW v_faits AS
 SELECT f.*, t.libelle AS type, vl.nom_complet AS lieu, m.libelle AS metier,

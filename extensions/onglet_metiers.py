@@ -70,7 +70,7 @@ def setup(app):
                 select 'f' || f.id id, cast(coalesce(f.personne_id, u.conjoint1_id) as text) personne_id,
                        cast(f.metier_id as text) prenom_id, 'renseignement « ' || t.libelle || ' »' type,
                        coalesce(d.annee, '') ordre
-                from faits f join types_faits t on t.id=f.type_fait_id left join unions u on u.id=f.union_id
+                from faits f join types_faits t on t.id=f.type_fait_id left join v_unions u on u.id=f.union_id
                 left join dates d on d.id=f.date_id where f.metier_id is not null
                 union all
                 select 'p' || pa.id, cast(pa.personne_id as text), cast(pa.metier_id as text),

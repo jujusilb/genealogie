@@ -225,6 +225,12 @@ class DateIllisible(ValueError):
     pass
 
 
+def _entier(v):
+    """« 2 », 2 -> 2 ; vide, 0 ou texte -> None (n° de noce)."""
+    t = str(v if v is not None else "").strip()
+    return int(t) if t.isdigit() and int(t) > 0 else None
+
+
 class Base:
     """Base SQLite (identifiants entiers, clés étrangères) + lignes « logiques » pour l'appli."""
 
@@ -257,6 +263,72 @@ class Base:
             debut = sql.index("CREATE TABLE ecartes")
             self.con.executescript(sql[debut:sql.index(");", debut) + 2])
             self.con.commit()
+        if "conjoint1_id" in [r[1] for r in self.con.execute("pragma table_info(unions)")]:
+            self._migrer_personnes_unions()
+        self._migrer_roles()
+
+    GROUPES_ROLES = {"témoin": "témoins", "déclarant": "témoins", "maire": "mairie", "adjoint au maire": "mairie",
+                     "officier de l'état civil": "mairie", "célébrant": "religion", "parrain": "religion",
+                     "marraine": "religion", "sage-femme": "santé", "membre du foyer": "foyer",
+                     "arbre": "arbre", "écarté": "écartés"}
+
+    def _migrer_roles(self):
+        """29/12/2026 : groupes de rôles (colonne roles.groupe) et table N-N personnes_roles (rôles sans acte :
+        « arbre », « écarté »…). Ne fait rien si c'est déjà en place."""
+        fait = False
+        if "groupe" not in [r[1] for r in self.con.execute("pragma table_info(roles)")]:
+            self.con.execute("alter table roles add column groupe TEXT")
+            fait = True
+        if not self.con.execute("select 1 from sqlite_master where type='table' and name='personnes_roles'").fetchone():
+            sql = open(SCHEMA_SQL, encoding="utf-8").read()
+            debut = sql.index("CREATE TABLE personnes_roles")
+            self.con.executescript(sql[debut:sql.index(");", debut) + 2])
+            fait = True
+        for lib, g in self.GROUPES_ROLES.items():   # rôles connus : groupe rempli s'il est vide ; « arbre », « écarté » créés
+            if lib in ("arbre", "écarté"):
+                self.con.execute("insert or ignore into roles(libelle, groupe) values (?, ?)", [lib, g])
+            self.con.execute("update roles set groupe=? where libelle=? and groupe is null", [g, lib])
+        self.con.commit()
+        return fait
+    def _migrer_personnes_unions(self):
+        """29/12/2026 : les conjoints quittent la table unions (conjoint1_id, conjoint2_id, rang1, rang2) pour la table
+        N-N personnes_unions (personne_id, union_id, ordre = n° de noce). Copie de la base faite avant, à côté d'elle."""
+        import datetime
+        self.con.commit()
+        copie = os.path.splitext(self.path)[0] + "_avant_personnes_unions_" + datetime.datetime.now().strftime("%Y%m%d_%H%M%S") + ".sqlite"
+        dst = sqlite3.connect(copie)
+        self.con.backup(dst)
+        dst.close()
+        cols = [r[1] for r in self.con.execute("pragma table_info(unions)")]
+        r1 = "rang1" if "rang1" in cols else "NULL"
+        r2 = "rang2" if "rang2" in cols else "NULL"
+        sql = open(SCHEMA_SQL, encoding="utf-8").read()
+        def bloc(debut, fin=");"):
+            i = sql.index(debut)
+            return sql[i:sql.index(fin, i) + len(fin)]
+        self.con.execute("PRAGMA foreign_keys = OFF")
+        try:
+            self.con.executescript(f"""
+                BEGIN;
+                {bloc("CREATE TABLE personnes_unions")}
+                INSERT INTO personnes_unions (personne_id, union_id, ordre)
+                    SELECT p, u, o FROM (SELECT conjoint1_id p, id u, {r1} o, 1 k FROM unions WHERE conjoint1_id IS NOT NULL
+                                         UNION ALL
+                                         SELECT conjoint2_id, id, {r2}, 2 FROM unions WHERE conjoint2_id IS NOT NULL)
+                    ORDER BY u, k;
+                CREATE TABLE unions_nouvelle (id INTEGER PRIMARY KEY, note TEXT);
+                INSERT INTO unions_nouvelle (id, note) SELECT id, note FROM unions;
+                DROP TABLE unions;
+                ALTER TABLE unions_nouvelle RENAME TO unions;
+                {bloc("CREATE INDEX ix_personnes_unions_union", ";")}
+                {bloc("CREATE TRIGGER tr_union_sans_personne", "END;")}
+                {bloc("CREATE VIEW v_unions AS", "FROM unions u;")}
+                COMMIT;""")
+        finally:
+            self.con.execute("PRAGMA foreign_keys = ON")
+        mauvais = self.con.execute("PRAGMA foreign_key_check").fetchall()
+        if mauvais:
+            raise RuntimeError(f"Migration personnes_unions : clés étrangères cassées {mauvais[:5]} — copie : {copie}")
 
     # ---------------------------------------------------------------- outils
     def q(self, sql, params=None):
@@ -429,8 +501,67 @@ class Base:
 
     def _lire_unions(self, code=None):
         w, a = self._w(code, "u")
-        return self.q(f"""select cast(u.id as text) id, (select cast(id as text) from personnes where id=u.conjoint1_id) conjoint1_id,
-            (select cast(id as text) from personnes where id=u.conjoint2_id) conjoint2_id, coalesce(u.note,'') note from unions u {w} order by u.id""", a)
+        rows = self.q(f"""select cast(u.id as text) id, coalesce(u.note,'') note from unions u {w} order by u.id""", a)
+        membres = {}
+        for uid, pid, ordre in self.con.execute("select cast(union_id as text), cast(personne_id as text), ordre "
+                                                 "from personnes_unions order by union_id, id"):
+            membres.setdefault(uid, []).append({"personne_id": pid, "ordre": ordre})
+        for r in rows:   # « membres » : toutes les personnes de l'union ; conjoint1/2 et rang1/2 : les deux premières
+            m = membres.get(r["id"], [])
+            r["membres"] = m
+            for k in (0, 1):
+                r[f"conjoint{k + 1}_id"] = m[k]["personne_id"] if len(m) > k else None
+                r[f"rang{k + 1}"] = m[k]["ordre"] if len(m) > k else None
+        return rows
+
+    def _lire_roles(self, code=None):
+        w, a = self._w(code, "r")
+        return self.q(f"select cast(r.id as text) id, r.libelle, coalesce(r.groupe,'') groupe from roles r {w} order by r.groupe, r.libelle", a)
+
+    def _ecrire_roles(self, code, r):
+        """Un rôle (par son libellé ou son id) et son groupe."""
+        i = self.un("select id from roles where id=?", [code]) if code and str(code).isdigit() else None
+        if i is None:
+            i = self.dico("roles", r.get("libelle") or code)
+        if "libelle" in r and r["libelle"]:
+            self.con.execute("update roles set libelle=? where id=?", [r["libelle"].strip(), i])
+        if "groupe" in r:
+            self.con.execute("update roles set groupe=? where id=?", [(r["groupe"] or "").strip() or None, i])
+        return i
+
+    def _lire_personnes_roles(self, code=None):
+        w, a = self._w(code, "pr")
+        return self.q(f"""select cast(pr.id as text) id, cast(pr.personne_id as text) personne_id, ro.libelle role,
+            coalesce(ro.groupe,'') groupe, coalesce(pr.note,'') note
+            from personnes_roles pr join roles ro on ro.id=pr.role_id {w} order by pr.personne_id, ro.libelle""", a)
+
+    def _ecrire_personnes_roles(self, code, r):
+        """{"personne_id": …, "role": "arbre"} : une personne reçoit un rôle sans acte (sans doublon)."""
+        i = self.un("select id from personnes_roles where id=?", [code])
+        pid = self.id_de("personnes", r["personne_id"]) if "personne_id" in r else None
+        rid = self.dico("roles", r["role"]) if r.get("role") else None
+        if i is None and pid is not None and rid is not None:
+            i = self.un("select id from personnes_roles where personne_id=? and role_id=?", [pid, rid])
+        if i is None:
+            if pid is None or rid is None:
+                raise ValueError("personnes_roles : il faut personne_id et role")
+            i = self.con.execute("insert into personnes_roles (id, personne_id, role_id) values (?, ?, ?)",
+                                 [int(code) if code and str(code).isdigit() else None, pid, rid]).lastrowid
+        champs = {}
+        if pid is not None:
+            champs["personne_id"] = pid
+        if rid is not None:
+            champs["role_id"] = rid
+        if "note" in r:
+            champs["note"] = (r["note"] or "").strip() or None
+        if champs:
+            self.con.execute(f"update personnes_roles set {', '.join(k + '=?' for k in champs)} where id=?", list(champs.values()) + [i])
+        return i
+
+    def _lire_personnes_unions(self, code=None):
+        w, a = self._w(code, "pu")
+        return self.q(f"""select cast(pu.id as text) id, cast(pu.personne_id as text) personne_id,
+            cast(pu.union_id as text) union_id, pu.ordre from personnes_unions pu {w} order by pu.union_id, pu.id""", a)
 
     def _lire_faits(self, code=None):
         w, a = self._w(code, "f")
@@ -655,7 +786,7 @@ class Base:
 
     def delete(self, tbl, rid, log=True):
         if tbl in ("personnes", "unions", "faits", "lieux", "sources", "actes", "sepultures", "participations",
-                   "lieux_noms", "actes_fichiers", "faits_sources", "ecartes"):
+                   "lieux_noms", "actes_fichiers", "faits_sources", "ecartes", "personnes_unions", "personnes_roles"):
             phys = {"faits_sources": "faits_sources"}.get(tbl, tbl)
             self.con.execute(f"delete from {phys} where id=?", [rid])
         elif tbl == "faits_details":
@@ -744,14 +875,51 @@ class Base:
         i = self.id_de("unions", code)
         if i is None:
             i = self.con.execute("insert into unions default values").lastrowid
-        champs = {}
-        for c in ("conjoint1_id", "conjoint2_id"):
-            if c in r:
-                champs[c] = self.id_de("personnes", r[c])
         if "note" in r:
-            champs["note"] = (r["note"] or "").strip() or None
+            self.con.execute("update unions set note=? where id=?", [(r["note"] or "").strip() or None, i])
+        # conjoint1_id / conjoint2_id / rang1 / rang2 (ancienne forme, toujours acceptée) -> table personnes_unions :
+        # « conjoint 1 » = la 1re ligne de l'union, « conjoint 2 » = la 2e.
+        for k in (1, 2):
+            lignes = self.con.execute("select id, personne_id from personnes_unions where union_id=? order by id", [i]).fetchall()
+            ici = lignes[k - 1] if len(lignes) >= k else None
+            if f"conjoint{k}_id" in r:
+                pid = self.id_de("personnes", r[f"conjoint{k}_id"])
+                if pid is None:
+                    if ici:
+                        self.con.execute("delete from personnes_unions where id=?", [ici[0]])
+                        ici = None
+                elif ici:
+                    if ici[1] != pid:
+                        self.con.execute("update personnes_unions set personne_id=? where id=?", [pid, ici[0]])
+                elif not any(l[1] == pid for l in lignes):
+                    self.con.execute("insert into personnes_unions (personne_id, union_id) values (?, ?)", [pid, i])
+                    ici = self.con.execute("select id, personne_id from personnes_unions where union_id=? and personne_id=?",
+                                           [i, pid]).fetchone()
+            if f"rang{k}" in r and ici:
+                self.con.execute("update personnes_unions set ordre=? where id=?", [_entier(r[f"rang{k}"]), ici[0]])
+        return i
+
+    # -- personnes_unions (qui fait partie de quelle union, avec son n° de noce)
+    def _ecrire_personnes_unions(self, code, r):
+        i = self.un("select id from personnes_unions where id=?", [code])
+        pid = self.id_de("personnes", r["personne_id"]) if "personne_id" in r else None
+        uid = self.id_de("unions", r["union_id"]) if "union_id" in r else None
+        if i is None and pid is not None and uid is not None:
+            i = self.un("select id from personnes_unions where personne_id=? and union_id=?", [pid, uid])
+        if i is None:
+            if pid is None or uid is None:
+                raise ValueError("personnes_unions : il faut personne_id et union_id")
+            i = self.con.execute("insert into personnes_unions (id, personne_id, union_id) values (?, ?, ?)",
+                                 [int(code) if code and str(code).isdigit() else None, pid, uid]).lastrowid
+        champs = {}
+        if pid is not None:
+            champs["personne_id"] = pid
+        if uid is not None:
+            champs["union_id"] = uid
+        if "ordre" in r:
+            champs["ordre"] = _entier(r["ordre"])
         if champs:
-            self.con.execute(f"update unions set {', '.join(k + '=?' for k in champs)} where id=?", list(champs.values()) + [i])
+            self.con.execute(f"update personnes_unions set {', '.join(k + '=?' for k in champs)} where id=?", list(champs.values()) + [i])
         return i
 
     # -- types de faits

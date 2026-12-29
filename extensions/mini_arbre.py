@@ -79,7 +79,13 @@ class _Ext:
             row2.append(("moi", pid) if c == pid else ("frère/sœur", c))
             if c == pid:
                 row2 += [("conjoint", o) for o in conj]
-        enfants = sorted(p["enfants"], key=lambda c: year((m.premier(c, "Naissance", "Baptême") or {}).get("date")) or 9999)
+        # enfants rangés par union (dans l'ordre des noces), puis par naissance ; enfants d'autre parent inconnu à la fin
+        rang_conj = {o: k for k, o in enumerate(conj)}
+        def autre_parent(c):
+            q = m.P[c]
+            return next((o for o in (q["pere_id"], q["mere_id"]) if o and o != pid), None)
+        enfants = sorted(p["enfants"], key=lambda c: (rang_conj.get(autre_parent(c), len(conj)),
+                                                      year((m.premier(c, "Naissance", "Baptême") or {}).get("date")) or 9999))
         n = max(4, len(row2), len(enfants))
         if n > 6:                      # beaucoup de cases : un peu plus étroites
             BW, GAP = 128, 10
@@ -104,6 +110,7 @@ class _Ext:
         line((g[2], Y[0] + BH), (mp, Y[1])); line((g[3], Y[0] + BH), (mp, Y[1]))
         x0 = cx - len(row2) * (BW + GAP) / 2
         centre = None
+        xconj = {}   # conjoint -> centre de sa case
         for k, (role, i) in enumerate(row2):
             c = box(x0 + k * (BW + GAP), Y[2], i, role, hl=(i == pid))
             if role in ("moi", "frère/sœur"):
@@ -112,11 +119,36 @@ class _Ext:
             if i == pid:
                 centre = c
             if role == "conjoint":
-                cv.create_line(c - BW / 2 - GAP, Y[2] + BH / 2, c - BW / 2, Y[2] + BH / 2, fill="#c0392b", width=2)
+                xconj[i] = c
+        # trait d'union entre la personne et CHAQUE conjoint (au-dessus des cases, un étage par union)
+        for k, (uid, o) in enumerate(p["unions"]):
+            c = xconj.get(o)
+            if c is None or centre is None:
+                continue
+            if k == 0 and abs(c - centre) <= BW + GAP + 1:   # conjoint juste à côté : trait au milieu des cases
+                cv.create_line(min(c, centre) + BW / 2, Y[2] + BH / 2, max(c, centre) - BW / 2, Y[2] + BH / 2, fill="#c0392b", width=2)
+                ylab = Y[2] - 6   # étiquette au-dessus des cases, pas dessus
+                xlab = (c + centre) / 2
+            else:
+                yh = Y[2] - 8 - 7 * k
+                cv.create_line(centre + 20, Y[2], centre + 20, yh, c, yh, c, Y[2], fill="#c0392b", width=2)
+                ylab, xlab = yh - 7, (centre + c) / 2
+            mar = next((f for f in m.F if f.get("union_id") == uid and f["type"] == "Mariage"), None)
+            rg = m.rang(pid, uid) if hasattr(m, "rang") else None
+            lab = (f"{'1re' if rg == 1 else f'{rg}e'} noce " if rg else "") + "×" + (f" {year(mar['date'])}" if mar and year(mar.get("date")) else "")
+            cv.create_text(xlab, ylab, text=lab, fill="#000000", font=("Segoe UI", 8, "bold"))
         x0 = cx - len(enfants) * (BW + GAP) / 2
         for k, c in enumerate(enfants):
             e = box(x0 + k * (BW + GAP), Y[3], c, "enfant")
-            line((centre, Y[2] + BH), (e, Y[3]))
+            o = autre_parent(c)
+            if o in xconj and centre is not None:   # l'enfant descend du couple : trait depuis le milieu des deux
+                yb = Y[2] + BH + 30 + 5 * rang_conj.get(o, 0)
+                cv.create_line(centre, Y[2] + BH, centre, yb, fill="#333333")
+                cv.create_line(xconj[o], Y[2] + BH, xconj[o], yb, fill="#333333")
+                cv.create_line(min(centre, xconj[o]), yb, max(centre, xconj[o]), yb, fill="#333333")
+                line(((centre + xconj[o]) / 2, yb), (e, Y[3]))
+            else:                                   # autre parent inconnu : trait depuis la personne seule
+                line((centre, Y[2] + BH), (e, Y[3]))
         if not enfants:
             cv.create_text(cx, Y[3] + 20, text="aucun enfant connu", fill="#000000")
         # « + » sous la personne affichée : ajouter un enfant
